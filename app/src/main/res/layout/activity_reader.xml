@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root" android:orientation="vertical"
+    android:paddingLeft="12dp" android:paddingRight="12dp" android:paddingTop="12dp" android:paddingBottom="8dp"
+    android:layout_width="match_parent" android:layout_height="match_parent">
+
+    <TextView android:id="@+id/pageIndicator" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textSize="18sp" android:gravity="center" android:layout_marginBottom="4dp"
+        android:focusable="true" />
+
+    <Switch android:id="@+id/viewSwitch" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:minHeight="56dp" android:textSize="18sp" android:text="Reader view"
+        android:contentDescription="Reader view" />
+
+    <Switch android:id="@+id/volSwitch" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:minHeight="48dp" android:textSize="16sp" android:text="Volume keys turn pages"
+        android:contentDescription="Volume keys turn pages. Volume down is next page, volume up is previous page." />
+
+    <Switch android:id="@+id/scrollSwitch" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:minHeight="48dp" android:textSize="16sp" android:text="Screen reader scroll turns pages"
+        android:contentDescription="Screen reader scroll turns pages. Turn on if two finger swipe does not change page. If pages then change by themselves, turn it off." />
+
+    <com.quicksense.reader.SwipeFrameLayout android:id="@+id/pageArea"
+        android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <ScrollView android:id="@+id/pageScroll" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:fillViewport="true">
+            <LinearLayout android:orientation="vertical" android:layout_width="match_parent" android:layout_height="wrap_content">
+                <ImageView android:id="@+id/pageImage" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:adjustViewBounds="true" android:scaleType="fitCenter" android:visibility="gone"
+                    android:focusable="false" android:importantForAccessibility="no" />
+                <LinearLayout android:id="@+id/pageLines" android:orientation="vertical"
+                    android:layout_width="match_parent" android:layout_height="wrap_content" android:visibility="gone" />
+                <TextView android:id="@+id/pageText" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:textSize="20sp" android:focusable="true" android:padding="4dp" />
+            </LinearLayout>
+        </ScrollView>
+    </com.quicksense.reader.SwipeFrameLayout>
+
+    <LinearLayout android:orientation="horizontal" android:layout_width="match_parent" android:layout_height="wrap_content">
+        <Button android:id="@+id/prevButton" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:minHeight="56dp" android:text="Previous page" />
+        <Button android:id="@+id/nextButton" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:minHeight="56dp" android:text="Next page" />
+    </LinearLayout>
+
+    <LinearLayout android:id="@+id/actionRow" android:orientation="horizontal"
+        android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="4dp">
+        <Button android:id="@+id/jumpButton" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:minHeight="64dp" android:textSize="15sp" android:text="Jump to page"
+            android:contentDescription="Jump to page" />
+        <Button android:id="@+id/ocrButton" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:minHeight="64dp" android:textSize="15sp" android:text="OCR"
+            android:contentDescription="OCR. Recognize text on this page" />
+        <Button android:id="@+id/libButton" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:minHeight="64dp" android:textSize="13sp" android:text="Add to library"
+            android:contentDescription="Add to library" />
+        <Button android:id="@+id/readButton" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:minHeight="64dp" android:textSize="15sp" android:text="Read aloud"
+            android:contentDescription="Read aloud" />
+    </LinearLayout>
+</LinearLayout>

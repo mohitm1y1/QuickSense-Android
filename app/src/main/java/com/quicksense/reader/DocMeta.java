@@ -1,0 +1,116 @@
+package com.quicksense.reader;
+
+import com.tom_roush.pdfbox.pdmodel.PDDocument;
+
+import java.io.File;
+import java.io.InputStream;
+import java.util.Enumeration;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+
+/** Display name helpers: decoding odd names, spotting useless names, and the document's own title. */
+public final class DocMeta {
+    private DocMeta() {}
+
+    public static String decode(String name) {
+        if (name == null) return null;
+        String n = name;
+        if (n.contains("%")) {
+            try { n = java.net.URLDecoder.decode(n.replace("+", "%2B"), "UTF-8"); } catch (Exception ignored) {}
+        }
+        int slash = Math.max(n.lastIndexOf('/'), n.lastIndexOf('\\'));
+        if (slash >= 0) n = n.substring(slash + 1);
+        return n.trim();
+    }
+
+    public static String stripExt(String name, String ext) {
+        if (name == null) return "";
+        String low = name.toLowerCase();
+        if (ext != null && low.endsWith("." + ext)) return name.substring(0, name.length() - ext.length() - 1);
+        int dot = name.lastIndexOf('.');
+        if (dot > 0 && name.length() - dot <= 6) {
+            String e = low.substring(dot + 1);
+            if (e.equals("pdf") || e.equals("docx") || e.equals("epub") || e.equals("txt")) return name.substring(0, dot);
+        }
+        return name;
+    }
+
+    /** True for names that carry no real title: only digits, hex, dashes and underscores, or provider ids. */
+    public static boolean junk(String base) {
+        if (base == null) return true;
+        String b = base.trim();
+        if (b.isEmpty()) return true;
+        if (b.matches("(?i)(msf|raw|document|primary|image|video|audio):?\\d*")) return true;
+        if (b.matches("[\\p{N}_\\-\\s.]*")) return true;
+        if (b.matches("(?i)[0-9a-f_\\-]{16,}")) return true;
+        return false;
+    }
+
+    private static String clean(String t) {
+        if (t == null) return null;
+        t = t.replaceAll("<[^>]*>", "").replace("&amp;", "&").replace("&#160;", " ").trim();
+        if (t.isEmpty() || t.length() > 150) return null;
+        if (t.toLowerCase().matches("untitled.*|microsoft word.*|document\\d*")) return null;
+        return t;
+    }
+
+    /** The document's own title from its metadata, or null. */
+    public static String metaTitle(File f, String type) {
+        try {
+            if ("pdf".equals(type)) {
+                PDDocument d = PDDocument.load(f);
+                try {
+                    return clean(d.getDocumentInformation().getTitle());
+                } finally {
+                    d.close();
+                }
+            }
+            if ("docx".equals(type)) {
+                String x = zipText(f, "docProps/core.xml");
+                if (x != null) {
+                    Matcher m = Pattern.compile("(?s)<dc:title[^>]*>(.*?)</dc:title>").matcher(x);
+                    if (m.find()) return clean(m.group(1));
+                }
+            }
+            if ("epub".equals(type)) {
+                ZipFile z = new ZipFile(f);
+                try {
+                    Enumeration<? extends ZipEntry> en = z.entries();
+                    while (en.hasMoreElements()) {
+                        ZipEntry e = en.nextElement();
+                        if (e.getName().toLowerCase().endsWith(".opf")) {
+                            String x = readAll(z.getInputStream(e));
+                            Matcher m = Pattern.compile("(?s)<dc:title[^>]*>(.*?)</dc:title>").matcher(x);
+                            if (m.find()) return clean(m.group(1));
+                        }
+                    }
+                } finally {
+                    z.close();
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private static String zipText(File f, String entry) throws Exception {
+        ZipFile z = new ZipFile(f);
+        try {
+            ZipEntry e = z.getEntry(entry);
+            return e == null ? null : readAll(z.getInputStream(e));
+        } finally {
+            z.close();
+        }
+    }
+
+    private static String readAll(InputStream in) throws Exception {
+        java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+        byte[] b = new byte[8192];
+        int n;
+        while ((n = in.read(b)) > 0) o.write(b, 0, n);
+        in.close();
+        return o.toString("UTF-8");
+    }
+}

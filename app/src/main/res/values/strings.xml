@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">QuickSense</string>
+    <!-- Contact links. Leave contact_linkedin empty to hide the LinkedIn button; paste the profile URL to show it. -->
+    <string name="contact_email">mohitqqq000@gmail.com</string>
+    <string name="contact_github">https://github.com/mohitm1y1</string>
+    <string name="contact_linkedin"></string>
+</resources>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="vertical" android:gravity="center"
+    android:padding="24dp" android:layout_width="match_parent" android:layout_height="match_parent">
+    <TextView android:id="@+id/titleText" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="Document Reader" android:textSize="26sp" android:layout_marginBottom="8dp"
+        android:focusable="true" />
+    <TextView android:id="@+id/helpText" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="Read PDF, Word, text and EPUB documents. Choose a file, or open a book from your library."
+        android:textSize="16sp" android:layout_marginBottom="24dp" />
+    <Button android:id="@+id/openButton" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:minHeight="64dp" android:textSize="20sp" android:text="Choose file"
+        android:contentDescription="Choose file. PDF, Word, text or EPUB." />
+    <Button android:id="@+id/libraryButton" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:minHeight="64dp" android:textSize="20sp" android:text="View your library"
+        android:contentDescription="View your library. Your saved books." android:layout_marginTop="12dp" />
+    <TextView android:id="@+id/statusText" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:textSize="16sp" android:layout_marginTop="16dp" android:text=""
+        android:accessibilityLiveRegion="polite" />
+</LinearLayout>

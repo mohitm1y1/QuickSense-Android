@@ -1,0 +1,232 @@
+package com.quicksense.reader;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.DialogInterface;
+import android.content.Intent;
+import android.os.Bundle;
+import android.view.View;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import java.util.List;
+
+public class LibraryActivity extends Activity {
+    private LinearLayout list;
+    private TextView status;
+    private Button sortButton;
+
+    @Override
+    protected void onCreate(Bundle b) {
+        AppSettings.applyTheme(this);
+        super.onCreate(b);
+        float d = getResources().getDisplayMetrics().density;
+        int pad = Math.round(16 * d);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(pad, pad, pad, pad);
+        TextView head = new TextView(this);
+        head.setText("Your library");
+        head.setTextSize(26);
+        head.setFocusable(true);
+        root.addView(head);
+        sortButton = new Button(this);
+        sortButton.setMinHeight(Math.round(56 * d));
+        sortButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { showSortDialog(); }
+        });
+        root.addView(sortButton);
+        status = new TextView(this);
+        status.setTextSize(18);
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        root.addView(status);
+        ScrollView sv = new ScrollView(this);
+        list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        sv.addView(list);
+        root.addView(sv, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT));
+        setContentView(root);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        refresh();
+    }
+
+    private int sortMode() { return getSharedPreferences("library_prefs", MODE_PRIVATE).getInt("sort", 0); }
+
+    private void showSortDialog() {
+        new AlertDialog.Builder(this)
+                .setTitle("Sort books")
+                .setSingleChoiceItems(Library.SORT_NAMES, sortMode(), new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dlg, int which) {
+                        getSharedPreferences("library_prefs", MODE_PRIVATE).edit().putInt("sort", which).apply();
+                        dlg.dismiss();
+                        refresh();
+                        status.setText("Sorted by " + Library.SORT_NAMES[which]);
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void refresh() {
+        list.removeAllViews();
+        final List<Library.Book> books = Library.list(this);
+        Library.sort(books, sortMode());
+        sortButton.setText("Sort: " + Library.SORT_NAMES[sortMode()]);
+        sortButton.setContentDescription("Sort books. Now sorted by " + Library.SORT_NAMES[sortMode()]);
+        if (books.isEmpty()) {
+            status.setText("Your library is empty. Open a book and use Add to library.");
+            return;
+        }
+        status.setText(books.size() == 1 ? "1 book" : books.size() + " books");
+        float d = getResources().getDisplayMetrics().density;
+        int pad = Math.round(8 * d);
+        for (final Library.Book bk : books) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.VERTICAL);
+            row.setPadding(0, pad, 0, pad * 2);
+            TextView t = new TextView(this);
+            t.setText(bk.title + " (." + bk.ext + ")");
+            t.setTextSize(22);
+            t.setFocusable(true);
+            row.addView(t);
+            LinearLayout btns = new LinearLayout(this);
+            btns.setOrientation(LinearLayout.HORIZONTAL);
+            Button open = new Button(this);
+            open.setText("Open");
+            open.setContentDescription("Open " + bk.title);
+            open.setMinHeight(Math.round(56 * d));
+            Button more = new Button(this);
+            more.setText("More actions");
+            more.setContentDescription("More actions for " + bk.title);
+            more.setMinHeight(Math.round(56 * d));
+            btns.addView(open, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+            btns.addView(more, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+            row.addView(btns);
+            list.addView(row);
+            open.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    Library.touch(LibraryActivity.this, bk);
+                    Intent i = new Intent(LibraryActivity.this, ReaderActivity.class);
+                    i.putExtra(ReaderActivity.EXTRA_PATH, bk.file(LibraryActivity.this).getAbsolutePath());
+                    i.putExtra(ReaderActivity.EXTRA_NAME, bk.title + "." + bk.ext);
+                    i.putExtra(ReaderActivity.EXTRA_TYPE, bk.ext);
+                    i.putExtra("key", bk.key);
+                    i.putExtra("from_library", true);
+                    startActivity(i);
+                }
+            });
+            more.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) { showMore(bk); }
+            });
+        }
+    }
+
+    private void showMore(final Library.Book bk) {
+        final String[] items = {"Share", "Rename", "Remove"};
+        new AlertDialog.Builder(this)
+                .setTitle(bk.title)
+                .setItems(items, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dlg, int which) {
+                        if (which == 0) share(bk);
+                        else if (which == 1) rename(bk);
+                        else confirmRemove(bk);
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private static String mimeFor(String ext) {
+        if ("pdf".equals(ext)) return "application/pdf";
+        if ("epub".equals(ext)) return "application/epub+zip";
+        if ("docx".equals(ext)) return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+        return "text/plain";
+    }
+
+    private void share(Library.Book bk) {
+        try {
+            java.io.File dir = new java.io.File(getCacheDir(), "share");
+            java.io.File[] old = dir.listFiles();
+            if (old != null) for (java.io.File f : old) f.delete();
+            dir.mkdirs();
+            String safe = bk.title.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_").trim();
+            if (safe.isEmpty()) safe = "book";
+            java.io.File out = new java.io.File(dir, safe + "." + bk.ext);
+            java.io.InputStream in = new java.io.FileInputStream(bk.file(this));
+            java.io.FileOutputStream fo = new java.io.FileOutputStream(out);
+            byte[] buf = new byte[65536];
+            int n;
+            while ((n = in.read(buf)) > 0) fo.write(buf, 0, n);
+            fo.close();
+            in.close();
+            android.net.Uri uri = androidx.core.content.FileProvider.getUriForFile(this, "com.quicksense.reader.fileprovider", out);
+            Intent send = new Intent(Intent.ACTION_SEND);
+            send.setType(mimeFor(bk.ext));
+            send.putExtra(Intent.EXTRA_STREAM, uri);
+            send.putExtra(Intent.EXTRA_SUBJECT, bk.title);
+            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(Intent.createChooser(send, "Share " + bk.title));
+        } catch (Exception e) {
+            status.setText("Sorry, this book could not be shared.");
+        }
+    }
+
+    private void rename(final Library.Book bk) {
+        final android.widget.EditText input = new android.widget.EditText(this);
+        input.setText(bk.title);
+        input.setSelectAllOnFocus(true);
+        input.setSingleLine(true);
+        input.setContentDescription("New title for " + bk.title);
+        android.widget.FrameLayout box = new android.widget.FrameLayout(this);
+        int pad = Math.round(24 * getResources().getDisplayMetrics().density);
+        box.setPadding(pad, pad / 2, pad, 0);
+        box.addView(input);
+        final AlertDialog dlg = new AlertDialog.Builder(this)
+                .setTitle("Rename")
+                .setMessage("The file type ." + bk.ext + " stays the same.")
+                .setView(box)
+                .setPositiveButton("Rename", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int w) {
+                        String t = input.getText().toString().trim();
+                        if (t.isEmpty()) { status.setText("The title can not be empty."); return; }
+                        try { Library.rename(LibraryActivity.this, bk, t); } catch (Exception ignored) {}
+                        refresh();
+                        status.setText("Renamed to " + t);
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .create();
+        dlg.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+        dlg.show();
+        input.requestFocus();
+    }
+
+    private void confirmRemove(final Library.Book bk) {
+        new AlertDialog.Builder(this)
+                .setTitle("Remove from library?")
+                .setMessage(bk.title + " will be removed from your library. Your original file is not touched.")
+                .setPositiveButton("Remove", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dlg, int w) {
+                        try { Library.remove(LibraryActivity.this, bk); } catch (Exception ignored) {}
+                        refresh();
+                        status.setText(bk.title + " removed.");
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+}

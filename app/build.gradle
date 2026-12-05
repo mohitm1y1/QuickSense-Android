@@ -1,0 +1,45 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'com.quicksense.reader'
+    compileSdk 33
+    defaultConfig {
+        applicationId 'com.quicksense.reader'
+        minSdk 26
+        targetSdk 33
+        versionCode 16
+        versionName '1.0.0'
+        ndk { abiFilters 'arm64-v8a' }
+    }
+    // Signing: put your own keystore at keys/quicksense.keystore and pass
+    // -PQS_STORE_PASSWORD=... -PQS_KEY_ALIAS=... -PQS_KEY_PASSWORD=... to sign with it.
+    // Without a keystore, the build is signed with the default Android debug key.
+    def qsKeystore = rootProject.file('keys/quicksense.keystore')
+    signingConfigs {
+        if (qsKeystore.exists()) {
+            qs {
+                storeFile qsKeystore
+                storePassword findProperty('QS_STORE_PASSWORD')
+                keyAlias findProperty('QS_KEY_ALIAS')
+                keyPassword findProperty('QS_KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        debug {
+            if (qsKeystore.exists()) signingConfig signingConfigs.qs
+            minifyEnabled true
+            proguardFiles 'proguard-rules.pro'
+        }
+    }
+    packagingOptions {
+        jniLibs { useLegacyPackaging = true }
+        resources { excludes += ['org/bouncycastle/pqc/**/*.properties', 'assets/com/tom_roush/fontbox/resources/cmap/**'] }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_1_8; targetCompatibility JavaVersion.VERSION_1_8 }
+}
+dependencies {
+    implementation 'com.tom-roush:pdfbox-android:2.0.27.0'
+    implementation 'com.google.mlkit:text-recognition-devanagari:16.0.1'
+    implementation 'com.google.mlkit:image-labeling:17.0.8'
+    implementation 'com.google.zxing:core:3.5.3'
+}

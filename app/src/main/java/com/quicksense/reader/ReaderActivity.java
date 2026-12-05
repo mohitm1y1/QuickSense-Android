@@ -1,0 +1,759 @@
+package com.quicksense.reader;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.DialogInterface;
+import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.media.AudioAttributes;
+import android.media.SoundPool;
+import android.os.Bundle;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
+import android.text.Html;
+import android.text.InputType;
+import android.util.TypedValue;
+import android.view.View;
+import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
+import android.widget.Button;
+import android.widget.CompoundButton;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.Switch;
+import android.widget.TextView;
+
+import com.google.mlkit.vision.common.InputImage;
+import com.google.mlkit.vision.text.Text;
+import com.google.mlkit.vision.text.TextRecognition;
+import com.google.mlkit.vision.text.TextRecognizer;
+import com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+public class ReaderActivity extends Activity {
+
+    public static final String EXTRA_PATH = "path";
+    public static final String EXTRA_NAME = "name";
+    public static final String EXTRA_TYPE = "type";
+
+    private static final String PREFS = "reader_views";
+    private static final String POS = "reader_positions";
+    private CompoundButton.OnCheckedChangeListener viewListener;
+    private String resumeNote;
+
+    private TextView pageIndicator;
+    private TextView pageText;
+    private ImageView pageImage;
+    private ScrollView pageScroll;
+    private SwipeFrameLayout pageArea;
+    private Switch viewSwitch;
+    private Button readButton;
+    private View root;
+    private LinearLayout pageLines;
+    private Switch volSwitch;
+    private boolean volumeKeys;
+    private long lastVolKey;
+
+    private DocumentHandle doc;
+    private int pageCount;
+    private int currentPage = 0;
+    private int token = 0;
+    private String bookName = "";
+    private String docKey = "";
+    private boolean readerMode;
+
+    // current page
+    private DocumentHandle.PageContent currentContent;
+    private String readerText = "";
+    private String pageNote;
+    private Bitmap currentBitmap;
+
+    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private TextToSpeech tts;
+    private boolean ttsReady;
+    private boolean speaking;
+    private SoundPool soundPool;
+    private int flipSound;
+    private boolean flipLoaded;
+    private TextRecognizer ocr;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        AppSettings.applyTheme(this);
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_reader);
+        root = findViewById(R.id.root);
+        pageIndicator = findViewById(R.id.pageIndicator);
+        pageText = findViewById(R.id.pageText);
+        pageImage = findViewById(R.id.pageImage);
+        pageScroll = findViewById(R.id.pageScroll);
+        pageArea = findViewById(R.id.pageArea);
+        viewSwitch = findViewById(R.id.viewSwitch);
+        readButton = findViewById(R.id.readButton);
+        Button prevButton = findViewById(R.id.prevButton);
+        Button nextButton = findViewById(R.id.nextButton);
+        Button jumpButton = findViewById(R.id.jumpButton);
+        Button ocrButton = findViewById(R.id.ocrButton);
+
+        bookName = getIntent().getStringExtra(EXTRA_NAME);
+        final String path = getIntent().getStringExtra(EXTRA_PATH);
+        final String type = getIntent().getStringExtra(EXTRA_TYPE);
+        final File file = new File(path);
+        docKey = "";
+        // Document view the first time a book is opened; after that the last choice for this book.
+        // The book key (content hash) is worked out on the worker thread, then the saved view is applied.
+        viewListener = new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton b, boolean checked) {
+                readerMode = checked;
+                if (!docKey.isEmpty()) getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(docKey, checked).apply();
+                applyView();
+                announce(checked ? "Reader view" : "Document view");
+            }
+        };
+        viewSwitch.setOnCheckedChangeListener(viewListener);
+        final String keyExtra = getIntent().getStringExtra("key");
+        findViewById(R.id.libButton).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                android.content.Intent i = new android.content.Intent(ReaderActivity.this, AddToLibraryActivity.class);
+                i.putExtra(EXTRA_PATH, path);
+                i.putExtra(EXTRA_NAME, bookName);
+                i.putExtra(EXTRA_TYPE, type);
+                i.putExtra("key", docKey);
+                startActivity(i);
+            }
+        });
+
+        ocr = TextRecognition.getClient(new DevanagariTextRecognizerOptions.Builder().build());
+        setupSound();
+        setupTts();
+
+        pageArea.setPageListener(new SwipeFrameLayout.PageListener() {
+            @Override
+            public void onPage(boolean next) { goToPage(currentPage + (next ? 1 : -1), true); }
+        });
+        pageArea.setScroller(pageScroll);
+        pageArea.setAccessibilityDelegate(pageArea.pageDelegate);
+        pageScroll.setAccessibilityDelegate(pageArea.pageDelegate);
+        pageText.setAccessibilityDelegate(pageArea.pageDelegate);
+        pageLines = findViewById(R.id.pageLines);
+        volSwitch = findViewById(R.id.volSwitch);
+        Switch scrollSwitch = findViewById(R.id.scrollSwitch);
+        boolean sp = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("scroll_paging", false);
+        scrollSwitch.setChecked(sp);
+        pageArea.setScrollPaging(sp);
+        scrollSwitch.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton b, boolean checked) {
+                pageArea.setScrollPaging(checked);
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("scroll_paging", checked).apply();
+                pageArea.invalidate();
+                announce(checked ? "Screen reader scroll turns pages" : "Screen reader scroll only scrolls");
+            }
+        });
+        volumeKeys = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("volume_keys", false);
+        volSwitch.setChecked(volumeKeys);
+        volSwitch.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton b, boolean checked) {
+                volumeKeys = checked;
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("volume_keys", checked).apply();
+                updateVolumeSession();
+                updateVolumeReceiver();
+                announce(checked ? "Volume keys turn pages" : "Volume keys back to normal");
+            }
+        });
+
+        prevButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { goToPage(currentPage - 1, true); }
+        });
+        nextButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { goToPage(currentPage + 1, true); }
+        });
+        jumpButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { showJumpDialog(); }
+        });
+        ocrButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { onOcrClicked(); }
+        });
+        readButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { toggleReading(); }
+        });
+
+        pageIndicator.setText("Opening " + bookName + " ...");
+        worker.execute(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    String k = keyExtra;
+                    if (k == null || k.isEmpty()) k = Library.sha1(file);
+                    final String bookKey = k;
+                    final DocumentHandle opened = openDocument(file, type);
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (isDestroyed()) { opened.close(); return; }
+                            doc = opened;
+                            pageCount = doc.pageCount();
+                            docKey = bookKey;
+                            SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+                            readerMode = prefs.contains(docKey) ? prefs.getBoolean(docKey, false) : AppSettings.defaultReaderView(ReaderActivity.this);
+                            viewSwitch.setOnCheckedChangeListener(null);
+                            viewSwitch.setChecked(readerMode);
+                            viewSwitch.setOnCheckedChangeListener(viewListener);
+                            int start = getSharedPreferences(POS, MODE_PRIVATE).getInt(docKey, 0);
+                            if (start < 0 || start >= pageCount) start = 0;
+                            if (start > 0) resumeNote = "Resuming at page " + (start + 1) + " of " + pageCount;
+                            goToPage(start, false);
+                        }
+                    });
+                } catch (Exception e) {
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            pageIndicator.setText("Sorry, this document could not be opened. It may be damaged or password protected.");
+                        }
+                    });
+                }
+            }
+        });
+    }
+
+    private DocumentHandle openDocument(File file, String type) throws Exception {
+        if ("pdf".equals(type)) return new PdfDoc(file);
+        List<String> blocks;
+        if ("docx".equals(type)) blocks = DocParsers.docxBlocks(file);
+        else if ("epub".equals(type)) blocks = DocParsers.epubBlocks(file);
+        else blocks = DocParsers.txtBlocks(readAll(file));
+        if (blocks.isEmpty()) blocks.add("<p>(this document has no text)</p>");
+        return new HtmlPagesDoc(blocks, "txt".equals(type));
+    }
+
+    private static byte[] readAll(File f) throws Exception {
+        InputStream in = new FileInputStream(f);
+        try {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[32768];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            return out.toByteArray();
+        } finally {
+            in.close();
+        }
+    }
+
+    // ------------------------------------------------------------ pages
+
+    private void goToPage(final int page, boolean sound) {
+        if (doc == null) return;
+        if (page < 0 || page >= pageCount) {
+            announce(page < 0 ? "This is the first page." : "That was the last page.");
+            return;
+        }
+        stopSpeaking();
+        currentPage = page;
+        final int myToken = ++token;
+        if (sound) playFlip();
+        pageIndicator.setText("Loading page " + (page + 1) + " of " + pageCount + " ...");
+        final DocumentHandle d = doc;
+        final int width = Math.min(1400, getResources().getDisplayMetrics().widthPixels);
+        worker.execute(new Runnable() {
+            @Override
+            public void run() {
+                DocumentHandle.PageContent pc = null;
+                Bitmap bmp = null;
+                try {
+                    pc = d.load(page);
+                } catch (Exception ignored) {
+                }
+                if (d.isPdf()) {
+                    try { bmp = d.render(page, width); } catch (Exception ignored) {}
+                }
+                final DocumentHandle.PageContent fpc = pc;
+                final Bitmap fbmp = bmp;
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (myToken != token || isDestroyed()) return;
+                        if (fpc == null || fpc.needsOcr) {
+                            DocumentHandle.PageContent empty = new DocumentHandle.PageContent();
+                            if (AppSettings.autoOcr(ReaderActivity.this)) {
+                                showPage(page, empty, fbmp, "Scanned page, recognizing text ...");
+                                runOcr(page, myToken, false);
+                            } else {
+                                showPage(page, empty, fbmp, "Scanned page. Automatic OCR is off. Press the OCR button to read this page.");
+                            }
+                        } else {
+                            showPage(page, fpc, fbmp, fpc.convertedLegacy ? "Old Hindi font converted to Unicode." : null);
+                        }
+                    }
+                });
+            }
+        });
+    }
+
+    private void showPage(int page, DocumentHandle.PageContent pc, Bitmap bmp, String note) {
+        Bitmap old = currentBitmap;
+        currentContent = pc;
+        currentBitmap = bmp;
+        pageNote = note;
+        readerText = doc.isPdf() ? TextTools.reflow(pc.plain) : pc.plain;
+        applyView();
+        if (old != null && old != bmp) old.recycle();
+        if (!docKey.isEmpty()) getSharedPreferences(POS, MODE_PRIVATE).edit().putInt(docKey, page).apply();
+        if (resumeNote != null) {
+            announce(resumeNote);
+            resumeNote = null;
+        } else {
+            announce("Page " + (page + 1) + " of " + pageCount);
+        }
+    }
+
+    private void updateIndicator() {
+        StringBuilder indicator = new StringBuilder();
+        indicator.append("Page ").append(currentPage + 1).append(" of ").append(pageCount);
+        if (pageNote != null) indicator.append(". ").append(pageNote);
+        pageIndicator.setText(indicator.toString());
+    }
+
+    /** Shows the current page as Document view or Reader view. */
+    private void applyView() {
+        if (currentContent == null) return;
+        updateIndicator();
+        boolean pdf = doc != null && doc.isPdf();
+        String shownText = readerText.isEmpty() ? "(no text on this page)" : readerText;
+        pageLines.removeAllViews();
+        pageLines.setVisibility(View.GONE);
+        if (!readerMode) {
+            // Document view: every paragraph and every line is its own item for the screen reader.
+            List<String> htmlItems = currentContent.items;
+            List<String> plainItems = null;
+            if (htmlItems == null) plainItems = TextTools.plainLines(currentContent.plain);
+            boolean showImage = pdf && currentBitmap != null;
+            if (showImage) {
+                pageImage.setImageBitmap(currentBitmap);
+                pageImage.setContentDescription(null);
+                pageImage.setVisibility(View.VISIBLE);
+            } else {
+                pageImage.setVisibility(View.GONE);
+            }
+            pageText.setVisibility(View.GONE);
+            int n = htmlItems != null ? htmlItems.size() : plainItems.size();
+            if (n == 0) {
+                TextView tv = newLine(false);
+                tv.setText("(no text on this page)");
+                pageLines.addView(tv);
+            }
+            for (int i = 0; i < n; i++) {
+                TextView tv;
+                if (htmlItems != null) {
+                    String h = htmlItems.get(i);
+                    boolean heading = h.matches("(?s)<h[1-6]\\b.*");
+                    tv = newLine(heading);
+                    CharSequence cs = Html.fromHtml(h, Html.FROM_HTML_MODE_LEGACY);
+                    int end = cs.length();
+                    while (end > 0 && Character.isWhitespace(cs.charAt(end - 1))) end--;
+                    tv.setText(cs.subSequence(0, end));
+                } else {
+                    tv = newLine(false);
+                    tv.setText(plainItems.get(i));
+                }
+                pageLines.addView(tv);
+            }
+            pageLines.setVisibility(View.VISIBLE);
+        } else {
+            // Reader view: one continuous flowing text.
+            pageImage.setVisibility(View.GONE);
+            pageText.setVisibility(View.VISIBLE);
+            pageText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24 * AppSettings.textScale(this));
+            pageText.setLineSpacing(0f, 1.25f);
+            if (currentContent.html != null) {
+                String h = currentContent.readerHtml != null ? currentContent.readerHtml : currentContent.html;
+                pageText.setText(Html.fromHtml(h, Html.FROM_HTML_MODE_LEGACY));
+            } else {
+                pageText.setText(shownText);
+            }
+        }
+        pageScroll.scrollTo(0, 0);
+    }
+
+    private TextView newLine(boolean heading) {
+        TextView tv = new TextView(this);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20 * AppSettings.textScale(this));
+        int pad = Math.round(6 * getResources().getDisplayMetrics().density);
+        tv.setPadding(pad, pad, pad, pad);
+        tv.setFocusable(true);
+        tv.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        tv.setAccessibilityDelegate(heading ? pageArea.headingDelegate : pageArea.pageDelegate);
+        return tv;
+    }
+
+    @Override
+    public boolean onKeyDown(int k, android.view.KeyEvent e) {
+        if (volumeKeys && (k == android.view.KeyEvent.KEYCODE_VOLUME_DOWN || k == android.view.KeyEvent.KEYCODE_VOLUME_UP)) return true;
+        return super.onKeyDown(k, e);
+    }
+
+    @Override
+    public boolean onKeyUp(int k, android.view.KeyEvent e) {
+        if (volumeKeys && (k == android.view.KeyEvent.KEYCODE_VOLUME_DOWN || k == android.view.KeyEvent.KEYCODE_VOLUME_UP)) return true;
+        return super.onKeyUp(k, e);
+    }
+
+    private android.media.session.MediaSession volumeSession;
+
+    /** Second route for the volume keys: while the reader is in front, a media session that owns the
+     *  volume keys, so the system sends them here even if the key events do not reach the window. */
+    private void updateVolumeSession() {
+        boolean want = volumeKeys && resumed;
+        if (want && volumeSession == null) {
+            try {
+                volumeSession = new android.media.session.MediaSession(this, "QuickSenseReader");
+                volumeSession.setPlaybackState(new android.media.session.PlaybackState.Builder()
+                        .setState(android.media.session.PlaybackState.STATE_PLAYING, 0, 1f).build());
+                volumeSession.setPlaybackToRemote(new android.media.VolumeProvider(
+                        android.media.VolumeProvider.VOLUME_CONTROL_RELATIVE, 100, 50) {
+                    @Override
+                    public void onAdjustVolume(final int direction) {
+                        if (direction == 0) return;
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() { pageArea.changePage(direction < 0); }
+                        });
+                    }
+                });
+                volumeSession.setActive(true);
+            } catch (Exception e) {
+                volumeSession = null;
+            }
+        } else if (!want && volumeSession != null) {
+            try { volumeSession.setActive(false); volumeSession.release(); } catch (Exception ignored) {}
+            volumeSession = null;
+        }
+    }
+
+    private boolean resumed;
+    private android.content.BroadcastReceiver volReceiver;
+    private int lastVol = -1;
+    private boolean restoringVol;
+
+    /** Third route: if the system changes the music volume (the key was not given to the app), turn it
+     *  into a page change and put the volume back. Cannot work when the screen reader swallows the key. */
+    private void updateVolumeReceiver() {
+        final android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
+        boolean want = volumeKeys && resumed;
+        if (want && volReceiver == null) {
+            lastVol = am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC);
+            volReceiver = new android.content.BroadcastReceiver() {
+                @Override
+                public void onReceive(android.content.Context c, android.content.Intent i) {
+                    if (restoringVol) { restoringVol = false; return; }
+                    if (i.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1) != android.media.AudioManager.STREAM_MUSIC) return;
+                    int now = i.getIntExtra("android.media.EXTRA_VOLUME_STREAM_VALUE", lastVol);
+                    int was = lastVol;
+                    if (now == was) return;
+                    restoringVol = true;
+                    try { am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, was, 0); } catch (Exception e) { restoringVol = false; }
+                    pageArea.changePage(now < was);
+                }
+            };
+            registerReceiver(volReceiver, new android.content.IntentFilter("android.media.VOLUME_CHANGED_ACTION"));
+        } else if (!want && volReceiver != null) {
+            try { unregisterReceiver(volReceiver); } catch (Exception ignored) {}
+            volReceiver = null;
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        resumed = true;
+        updateVolumeSession();
+        updateVolumeReceiver();
+    }
+
+    @Override
+    protected void onPause() {
+        resumed = false;
+        updateVolumeSession();
+        updateVolumeReceiver();
+        super.onPause();
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(android.view.KeyEvent e) {
+        int k = e.getKeyCode();
+        if (volumeKeys && (k == android.view.KeyEvent.KEYCODE_VOLUME_DOWN || k == android.view.KeyEvent.KEYCODE_VOLUME_UP)) {
+            if (e.getAction() == android.view.KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
+                pageArea.changePage(k == android.view.KeyEvent.KEYCODE_VOLUME_DOWN);
+            }
+            return true;
+        }
+        return super.dispatchKeyEvent(e);
+    }
+
+    // ------------------------------------------------------------ jump dialog
+
+    private void showJumpDialog() {
+        if (doc == null) return;
+        final EditText input = new EditText(this);
+        input.setInputType(InputType.TYPE_CLASS_NUMBER);
+        input.setHint("Page number");
+        input.setContentDescription("Page number, from 1 to " + pageCount);
+        input.setSingleLine(true);
+        input.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        FrameLayout box = new FrameLayout(this);
+        int pad = Math.round(24 * getResources().getDisplayMetrics().density);
+        box.setPadding(pad, pad / 2, pad, 0);
+        box.addView(input);
+        final AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Jump to page")
+                .setMessage("Enter a page number from 1 to " + pageCount + ". You are on page " + (currentPage + 1) + ".")
+                .setView(box)
+                .setPositiveButton("Go", null)
+                .setNegativeButton("Cancel", null)
+                .create();
+        dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+        dialog.show();
+        final Button go = dialog.getButton(DialogInterface.BUTTON_POSITIVE);
+        go.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                String s = input.getText().toString().trim();
+                int n = -1;
+                try { n = Integer.parseInt(s); } catch (NumberFormatException ignored) {}
+                if (n < 1 || n > pageCount) {
+                    input.setError("Enter a number from 1 to " + pageCount);
+                    announce("Please enter a page number from 1 to " + pageCount + ".");
+                    return;
+                }
+                dialog.dismiss();
+                goToPage(n - 1, true);
+            }
+        });
+        input.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+            @Override
+            public boolean onEditorAction(TextView v, int actionId, android.view.KeyEvent event) {
+                go.performClick();
+                return true;
+            }
+        });
+        input.requestFocus();
+    }
+
+    // ------------------------------------------------------------ OCR
+
+    private void onOcrClicked() {
+        if (doc == null) return;
+        if (!doc.isPdf()) {
+            announce("OCR is for scanned PDF pages. This document is already text.");
+            return;
+        }
+        stopSpeaking();
+        pageNote = "Recognizing text with OCR ...";
+        updateIndicator();
+        announce("Recognizing text on this page");
+        runOcr(currentPage, token, true);
+    }
+
+    private void runOcr(final int page, final int myToken, final boolean manual) {
+        final DocumentHandle d = doc;
+        if (!(d instanceof PdfDoc)) return;
+        worker.execute(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    final Bitmap bmp = ((PdfDoc) d).renderForOcr(page);
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (isDestroyed()) { bmp.recycle(); return; }
+                            ocr.process(InputImage.fromBitmap(bmp, 0))
+                                    .addOnSuccessListener(new com.google.android.gms.tasks.OnSuccessListener<Text>() {
+                                        @Override
+                                        public void onSuccess(Text text) {
+                                            bmp.recycle();
+                                            String t = text.getText().trim();
+                                            ocrDone(page, myToken, manual, t,
+                                                    t.isEmpty() ? "No readable text found on this page."
+                                                            : "Text recognized with OCR.");
+                                        }
+                                    })
+                                    .addOnFailureListener(new com.google.android.gms.tasks.OnFailureListener() {
+                                        @Override
+                                        public void onFailure(Exception e) {
+                                            bmp.recycle();
+                                            ocrDone(page, myToken, manual, null, "Text recognition failed on this page.");
+                                        }
+                                    });
+                        }
+                    });
+                } catch (Exception e) {
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() { ocrDone(page, myToken, manual, null, "This page could not be read."); }
+                    });
+                }
+            }
+        });
+    }
+
+    private void ocrDone(int page, int myToken, boolean manual, String text, String note) {
+        if (myToken != token || page != currentPage || isDestroyed()) return;
+        if (text != null) {
+            currentContent.plain = text;
+            currentContent.needsOcr = false;
+            readerText = TextTools.reflow(text);
+        }
+        pageNote = note;
+        applyView();
+        announce(note);
+    }
+
+    // ------------------------------------------------------------ reading aloud
+
+    private void setupTts() {
+        tts = AppSettings.newTts(this, new TextToSpeech.OnInitListener() {
+            @Override
+            public void onInit(int status) {
+                ttsReady = status == TextToSpeech.SUCCESS;
+                if (ttsReady) {
+                    tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                        @Override public void onStart(String id) {}
+                        @Override public void onError(String id) { finishedSpeaking(id); }
+                        @Override public void onDone(String id) { finishedSpeaking(id); }
+                    });
+                }
+            }
+        });
+    }
+
+    private void finishedSpeaking(String id) {
+        if (id != null && id.endsWith("-last")) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    speaking = false;
+                    readButton.setText("Read aloud");
+                    readButton.setContentDescription("Read aloud");
+                }
+            });
+        }
+    }
+
+    private static boolean mostlyDevanagari(String t) {
+        int letters = 0, dev = 0;
+        for (int i = 0; i < t.length() && letters < 400; i++) {
+            char c = t.charAt(i);
+            if (Character.isLetter(c)) {
+                letters++;
+                if (c >= 0x0900 && c <= 0x097F) dev++;
+            }
+        }
+        return letters > 0 && dev * 2 > letters;
+    }
+
+    private void toggleReading() {
+        if (!ttsReady) {
+            announce("Reading aloud is not available yet.");
+            return;
+        }
+        if (speaking) {
+            stopSpeaking();
+            return;
+        }
+        if (readerText.isEmpty()) {
+            announce("There is no text on this page to read.");
+            return;
+        }
+        Locale loc = mostlyDevanagari(readerText) ? new Locale("hi", "IN") : Locale.getDefault();
+        int r = tts.setLanguage(loc);
+        if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) {
+            tts.setLanguage(Locale.getDefault());
+        }
+        int max = Math.max(500, Math.min(3500, TextToSpeech.getMaxSpeechInputLength() - 100));
+        List<String> chunks = new ArrayList<String>();
+        chunks.add("Page " + (currentPage + 1) + ".");
+        for (String para : readerText.split("\n+")) {
+            if (para.trim().isEmpty()) continue;
+            chunks.addAll(TextTools.splitLong(para.trim(), max));
+        }
+        speaking = true;
+        readButton.setText("Stop reading");
+        readButton.setContentDescription("Stop reading");
+        for (int i = 0; i < chunks.size(); i++) {
+            String id = i == chunks.size() - 1 ? "page-last" : "page-" + i;
+            tts.speak(chunks.get(i), i == 0 ? TextToSpeech.QUEUE_FLUSH : TextToSpeech.QUEUE_ADD, null, id);
+        }
+    }
+
+    private void stopSpeaking() {
+        if (tts != null && speaking) tts.stop();
+        speaking = false;
+        if (readButton != null) {
+            readButton.setText("Read aloud");
+            readButton.setContentDescription("Read aloud");
+        }
+    }
+
+    // ------------------------------------------------------------ sound
+
+    private void setupSound() {
+        AudioAttributes attrs = new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build();
+        soundPool = new SoundPool.Builder().setMaxStreams(2).setAudioAttributes(attrs).build();
+        soundPool.setOnLoadCompleteListener(new SoundPool.OnLoadCompleteListener() {
+            @Override
+            public void onLoadComplete(SoundPool pool, int sampleId, int status) {
+                flipLoaded = status == 0;
+            }
+        });
+        java.io.File custom = AppSettings.customSound(this);
+        if (custom.exists() && custom.length() > 0) flipSound = soundPool.load(custom.getAbsolutePath(), 1);
+        else flipSound = soundPool.load(this, R.raw.page_flip, 1);
+    }
+
+    private void playFlip() {
+        if (soundPool != null && flipLoaded && AppSettings.pageSound(this)) soundPool.play(flipSound, 1f, 1f, 1, 0, 1f);
+    }
+
+    private void announce(String message) {
+        root.announceForAccessibility(message);
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        token++;
+        if (tts != null) { tts.stop(); tts.shutdown(); }
+        if (soundPool != null) soundPool.release();
+        final DocumentHandle d = doc;
+        worker.execute(new Runnable() {
+            @Override
+            public void run() { if (d != null) d.close(); }
+        });
+        worker.shutdown();
+        try { ocr.close(); } catch (Exception ignored) {}
+    }
+}
