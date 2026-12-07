@@ -136,7 +136,6 @@ public class ReaderActivity extends Activity {
             @Override
             public void onClick(View v) { showJumpDialog(); }
         });
-        Button jumpButton = findViewById(R.id.jumpButton);
         Button ocrButton = findViewById(R.id.ocrButton);
 
         bookName = getIntent().getStringExtra(EXTRA_NAME);
@@ -232,10 +231,6 @@ public class ReaderActivity extends Activity {
         nextButton.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) { goToPage(currentPage + 1, true); }
-        });
-        jumpButton.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) { showJumpDialog(); }
         });
         ocrButton.setOnClickListener(new View.OnClickListener() {
             @Override

@@ -38,9 +38,6 @@
 
     <LinearLayout android:id="@+id/actionRow" android:orientation="horizontal"
         android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="4dp">
-        <Button android:id="@+id/jumpButton" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
-            android:minHeight="64dp" android:textSize="15sp" android:text="Jump to page"
-            android:contentDescription="Jump to page" />
         <Button android:id="@+id/ocrButton" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
             android:minHeight="64dp" android:textSize="15sp" android:text="OCR"
             android:contentDescription="OCR. Recognize text on this page" />
