@@ -13,8 +13,8 @@ android {
         applicationId 'com.quicksense.reader'
         minSdk 26
         targetSdk 36
-        versionCode 30
-        versionName '2.3.0'
+        versionCode 31
+        versionName '2.3.1'
         ndk { abiFilters 'arm64-v8a' }
     }
     // Signing: put your own keystore at keys/quicksense.keystore and pass

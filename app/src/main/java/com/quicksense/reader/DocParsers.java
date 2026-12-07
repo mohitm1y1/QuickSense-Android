@@ -735,19 +735,34 @@ public final class DocParsers {
         blocks.add(t.startsWith("<") ? t : "<p>" + t + "</p>");
     }
 
+    /** EPUB 3 package files often start with a plain DOCTYPE html. Remove only that simple form (no [ ] declarations, so entities stay refused). */
+    static byte[] stripSimpleDoctype(byte[] data) {
+        try {
+            int n = Math.min(data.length, 8192);
+            String head = new String(data, 0, n, Charset.forName("ISO-8859-1"));
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?i)<!DOCTYPE[^>\\[]*>").matcher(head);
+            if (!m.find()) return data;
+            if (head.toUpperCase(Locale.ROOT).contains("<!ENTITY")) return data;
+            byte[] out = new byte[data.length - (m.end() - m.start())];
+            System.arraycopy(data, 0, out, 0, m.start());
+            System.arraycopy(data, m.end(), out, m.start(), data.length - m.end());
+            return out;
+        } catch (Exception e) { return data; }
+    }
+
     public static List<String> epubBlocks(File file) throws Exception {
         ZipFile zip = new ZipFile(file);
         try {
             startZip(zip);
             byte[] container = readEntry(zip, "META-INF/container.xml");
             if (container == null) throw new Exception("Not an EPUB");
-            Document cd = parseXml(container);
+            Document cd = parseXml(stripSimpleDoctype(container));
             NodeList roots = cd.getElementsByTagName("rootfile");
             if (roots.getLength() == 0) throw new Exception("EPUB has no package file");
             String opfPath = ((Element) roots.item(0)).getAttribute("full-path");
             byte[] opfBytes = readEntry(zip, opfPath);
             if (opfBytes == null) throw new Exception("EPUB package file missing");
-            Document opf = parseXml(opfBytes);
+            Document opf = parseXml(stripSimpleDoctype(opfBytes));
             String baseDir = opfPath.contains("/") ? opfPath.substring(0, opfPath.lastIndexOf('/')) : "";
             Map<String, String> manifest = new HashMap<String, String>();
             Map<String, Fmt> css = new HashMap<String, Fmt>();
