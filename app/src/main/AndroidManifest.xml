@@ -200,6 +200,7 @@
                 <data android:mimeType="image/*" />
             </intent-filter>
         </activity>
+        <activity android:name=".TextToolsActivity" android:exported="false" android:label="Text Tools" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".TextReaderActivity" android:exported="false" android:label="Text Reader" />
         <activity android:name=".DocumentAnalyzerActivity" android:exported="false" android:label="Document Analyzer" />
         <activity android:name=".ConverterStartActivity" android:exported="false" android:label="Document Converter" />

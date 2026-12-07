@@ -50,6 +50,7 @@ public class ReminderReceiver extends BroadcastReceiver {
         String t = intent.getStringExtra("title");
         final String title = t == null ? "" : t;
         ensureChannel(ctx);
+        try { ReminderStore.advance(ctx, id); } catch (Exception ignored) {}
         Intent open = new Intent(ctx, RemindersActivity.class);
         open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent pi = PendingIntent.getActivity(ctx, 0, open, PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0));

@@ -36,6 +36,9 @@ public class RemindersActivity extends Activity {
     private Button dateBtn, timeBtn;
     private LinearLayout permBox;
     private Button soundBtn;
+    private Button repeatBtn;
+    private int repeat;
+    private static final String[] REPEAT_NAMES = {"Does not repeat", "Every day", "Every week"};
     private static final int REQ_SOUND = 92;
 
     private String soundName() {
@@ -68,7 +71,7 @@ public class RemindersActivity extends Activity {
     protected void onCreate(Bundle b) {
         AppSettings.applyTheme(this);
         super.onCreate(b);
-        LinearLayout body = Ui.page(this, "Reminders", "Type what to be reminded of, choose the date and the time, choose the sound if you want another one, then press Add reminder. "
+        LinearLayout body = Ui.page(this, "Reminders", "Type what to be reminded of, choose the date and the time, choose the sound if you want another one, choose Repeat for every day or every week, then press Add reminder. "
                 + "At that time the phone shows a notification with the chosen sound and the app says the reminder aloud. Press a reminder in the list to delete it. "
                 + "Reminders are kept after the phone restarts. If notifications are blocked, allow them in the app settings.");
         permBox = new LinearLayout(this);
@@ -83,10 +86,12 @@ public class RemindersActivity extends Activity {
         dateBtn = Ui.bigButton(this, "Choose date", "Choose date", 0xFF1E88E5);
         timeBtn = Ui.bigButton(this, "Choose time", "Choose time", 0xFF1E88E5);
         soundBtn = Ui.bigButton(this, "Choose sound", "Choose sound", 0xFF00897B);
+        repeatBtn = Ui.bigButton(this, "Repeat: Does not repeat", "Repeat. Now: Does not repeat", 0xFF6D4C41);
         Button add = Ui.bigButton(this, "Add reminder", "Add reminder", 0xFF4527A0);
         body.addView(dateBtn);
         body.addView(timeBtn);
         body.addView(soundBtn);
+        body.addView(repeatBtn);
         body.addView(add);
         status = Ui.text(this, "", 18, true);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -138,6 +143,15 @@ public class RemindersActivity extends Activity {
                 i.putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_TITLE, "Reminder sound");
                 i.putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, ReminderReceiver.soundUri(RemindersActivity.this));
                 startActivityForResult(i, REQ_SOUND);
+            }
+        });
+        repeatBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                repeat = (repeat + 1) % 3;
+                repeatBtn.setText("Repeat: " + REPEAT_NAMES[repeat]);
+                repeatBtn.setContentDescription("Repeat. Now: " + REPEAT_NAMES[repeat]);
+                status.setText(REPEAT_NAMES[repeat] + ".");
             }
         });
         add.setOnClickListener(new View.OnClickListener() {
@@ -195,12 +209,13 @@ public class RemindersActivity extends Activity {
         if (!dateSet || !timeSet) { status.setText("Choose the date and the time first."); return; }
         long ms = when.getTimeInMillis();
         if (ms <= System.currentTimeMillis() + 5000) { status.setText("That time has passed. Choose a time in the future."); return; }
-        ReminderStore.Item it = ReminderStore.add(this, t, ms);
+        ReminderStore.Item it = ReminderStore.add(this, t, ms, repeat);
         String note = "";
         if (!ReminderStore.exactAllowed(this)) note = " The phone does not allow exact alarms for this app, so it may be a few minutes late. Allow alarms in the app settings for exact timing.";
-        status.setText("Reminder added for " + DateFormat.getDateTimeInstance(DateFormat.FULL, DateFormat.SHORT).format(new Date(it.time)) + "." + note);
+        status.setText("Reminder added for " + DateFormat.getDateTimeInstance(DateFormat.FULL, DateFormat.SHORT).format(new Date(it.time)) + (repeat > 0 ? ", " + REPEAT_NAMES[repeat].toLowerCase() : "") + "." + note);
         title.setText("");
-        dateSet = false; timeSet = false;
+        dateSet = false; timeSet = false; repeat = 0;
+        repeatBtn.setText("Repeat: Does not repeat"); repeatBtn.setContentDescription("Repeat. Now: Does not repeat");
         dateBtn.setText("Choose date"); dateBtn.setContentDescription("Choose date");
         timeBtn.setText("Choose time"); timeBtn.setContentDescription("Choose time");
         refreshList();
@@ -212,8 +227,8 @@ public class RemindersActivity extends Activity {
         if (items.isEmpty()) { listBox.addView(Ui.text(this, "No reminders yet.", 18, true)); return; }
         long now = System.currentTimeMillis();
         for (final ReminderStore.Item it : items) {
-            String label = it.title + ", " + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(new Date(it.time)) + (it.time < now ? ", past" : "");
-            Button bt = Ui.bigButton(this, label, label + ". Press to delete", it.time < now ? 0xFF757575 : 0xFF4527A0);
+            String label = it.title + ", " + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(new Date(it.time)) + (it.repeat > 0 ? ", " + REPEAT_NAMES[it.repeat].toLowerCase() : "") + (it.time < now && it.repeat == 0 ? ", past" : "");
+            Button bt = Ui.bigButton(this, label, label + ". Press to delete", it.time < now && it.repeat == 0 ? 0xFF757575 : 0xFF4527A0);
             bt.setTextSize(18);
             listBox.addView(bt);
             bt.setOnClickListener(new View.OnClickListener() {

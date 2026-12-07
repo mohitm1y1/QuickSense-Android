@@ -87,12 +87,14 @@ public class NoteActivity extends Activity {
         body.addView(Ui.text(this, curBody.isEmpty() ? "(This note is empty.)" : curBody, 18, true));
         Button edit = Ui.bigButton(this, "Edit", "Edit this note", 0xFF1E88E5);
         Button share = Ui.bigButton(this, "Share", "Share this note", 0xFF00897B);
+        Button listenBtn = Ui.bigButton(this, "Listen", "Listen to this note", 0xFFF4511E);
         Button copy = Ui.bigButton(this, "Copy note", "Copy note", 0xFF1E88E5);
         Button export = Ui.bigButton(this, "Export", "Export this note as a text file", 0xFF8E24AA);
         Button del = Ui.bigButton(this, "Delete", "Delete this note", 0xFFC62828);
         body.addView(edit);
         body.addView(share);
         body.addView(copy);
+        body.addView(listenBtn);
         body.addView(export);
         body.addView(del);
         body.addView(status);
@@ -115,6 +117,26 @@ public class NoteActivity extends Activity {
                 i.putExtra(Intent.EXTRA_SUBJECT, curTitle);
                 i.putExtra(Intent.EXTRA_TEXT, (curTitle.isEmpty() ? "" : curTitle + "\n\n") + curBody);
                 startActivity(Intent.createChooser(i, "Share note"));
+            }
+        });
+        listenBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                try {
+                    java.io.File dir = new java.io.File(getFilesDir(), "open_books");
+                    dir.mkdirs();
+                    java.io.File out = new java.io.File(dir, "book-note-" + System.currentTimeMillis() + ".txt");
+                    java.io.FileOutputStream fo = new java.io.FileOutputStream(out);
+                    fo.write(((curTitle.isEmpty() ? "" : curTitle + "\n\n") + curBody).getBytes("UTF-8"));
+                    fo.close();
+                    Intent i = new Intent(NoteActivity.this, ReaderActivity.class);
+                    i.putExtra(ReaderActivity.EXTRA_PATH, out.getAbsolutePath());
+                    i.putExtra(ReaderActivity.EXTRA_NAME, (curTitle.isEmpty() ? "Note" : curTitle.replaceAll("[\\\\/:*?\"<>|]", "_")) + ".txt");
+                    i.putExtra(ReaderActivity.EXTRA_TYPE, "txt");
+                    startActivity(i);
+                } catch (Exception e) {
+                    status.setText("The note could not be opened.");
+                }
             }
         });
         copy.setOnClickListener(new View.OnClickListener() {

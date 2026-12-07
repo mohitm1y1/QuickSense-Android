@@ -21,6 +21,7 @@ final class ReminderStore {
         int id;
         String title;
         long time;
+        int repeat; // 0 none, 1 daily, 2 weekly
     }
 
     private ReminderStore() {}
@@ -37,6 +38,7 @@ final class ReminderStore {
                 it.id = o.getInt("id");
                 it.title = o.getString("title");
                 it.time = o.getLong("time");
+                it.repeat = o.optInt("repeat", 0);
                 out.add(it);
             }
         } catch (Exception ignored) {}
@@ -49,12 +51,14 @@ final class ReminderStore {
     private static void save(Context c, List<Item> items) {
         JSONArray a = new JSONArray();
         try {
-            for (Item it : items) a.put(new JSONObject().put("id", it.id).put("title", it.title).put("time", it.time));
+            for (Item it : items) a.put(new JSONObject().put("id", it.id).put("title", it.title).put("time", it.time).put("repeat", it.repeat));
         } catch (Exception ignored) {}
         sp(c).edit().putString("items", a.toString()).apply();
     }
 
-    static synchronized Item add(Context c, String title, long time) {
+    static synchronized Item add(Context c, String title, long time) { return add(c, title, time, 0); }
+
+    static synchronized Item add(Context c, String title, long time, int repeat) {
         List<Item> items = list(c);
         int next = sp(c).getInt("next", 1);
         sp(c).edit().putInt("next", next + 1).apply();
@@ -62,6 +66,7 @@ final class ReminderStore {
         it.id = next;
         it.title = title;
         it.time = time;
+        it.repeat = repeat;
         items.add(it);
         save(c, items);
         schedule(c, it);
@@ -111,9 +116,26 @@ final class ReminderStore {
         am.cancel(pending(c, id, ""));
     }
 
+    /** A repeating reminder that has fired moves to its next time and is scheduled again. */
+    static synchronized void advance(Context c, int id) {
+        List<Item> items = list(c);
+        for (Item it : items) {
+            if (it.id != id || it.repeat == 0) continue;
+            long step = it.repeat == 2 ? 7L * 24 * 3600 * 1000 : 24L * 3600 * 1000;
+            long now = System.currentTimeMillis();
+            while (it.time <= now + 2000) it.time += step;
+            save(c, items);
+            schedule(c, it);
+            return;
+        }
+    }
+
     /** After a restart: set every future reminder again. Past ones stay in the list. */
     static void rescheduleAll(Context c) {
         long now = System.currentTimeMillis();
-        for (Item it : list(c)) if (it.time > now) schedule(c, it);
+        for (Item it : list(c)) {
+            if (it.repeat > 0 && it.time <= now) advance(c, it.id);
+            else if (it.time > now) schedule(c, it);
+        }
     }
 }
