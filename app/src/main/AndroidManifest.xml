@@ -2,6 +2,17 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>
     <application
@@ -193,12 +204,37 @@
         <activity android:name=".PdfToolsActivity" android:exported="false" android:label="PDF Tools" />
         <activity android:name=".PdfToolActivity" android:exported="false" android:label="PDF Tools" />
         <activity android:name=".LinkSaverActivity" android:exported="false" android:label="Link Saver" />
+        <activity android:name=".UnitConverterActivity" android:exported="false" android:label="Unit Converter" />
+        <activity android:name=".ScannerActivity" android:exported="false" android:label="Scanner" android:screenOrientation="portrait" />
+        <activity android:name=".ColorActivity" android:exported="false" android:label="Color Identifier" android:screenOrientation="portrait" />
+        <activity android:name=".RecorderActivity" android:exported="false" android:label="Voice Recorder" />
+        <activity android:name=".RemindersActivity" android:exported="false" android:label="Reminders" />
+        <activity android:name=".MyPlayerActivity" android:exported="false" android:label="My Player" />
+        <activity android:name=".MediaBrowseActivity" android:exported="false" android:label="My Player" />
+        <activity android:name=".PlayerActivity" android:exported="true" android:label="My Player"
+            android:configChanges="orientation|screenSize|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" /><data android:scheme="file" />
+                <data android:mimeType="audio/*" /><data android:mimeType="video/*" />
+            </intent-filter>
+        </activity>
+        <service android:name=".RecordService" android:exported="false" android:foregroundServiceType="microphone|mediaProjection" />
+        <receiver android:name=".ReminderReceiver" android:exported="false" />
+        <receiver android:name=".BootReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
         <activity android:name=".SelfieActivity" android:exported="false" android:label="Selfie" android:screenOrientation="portrait" />
         <activity android:name=".NotepadActivity" android:exported="false" android:label="Notepad" />
         <activity android:name=".NotesActivity" android:exported="false" android:label="Notepad" />
         <activity android:name=".NoteActivity" android:exported="false" android:label="Notepad" />
         <activity android:name=".PasswordSaverActivity" android:exported="false" android:label="Password Saver" />
-        <activity android:name=".KnowledgeHubActivity" android:exported="false" android:label="Knowledge Hub" />
+        <activity android:name=".KnowledgeHubActivity" android:exported="false" android:label="Study Hub" />
         <activity android:name=".TopicActivity" android:exported="false" android:label="Topic Reader" />
         <activity android:name=".TranslatorActivity" android:exported="false" android:label="Text Translator" />
         <activity android:name=".MoreActivity" android:exported="false" android:label="More options" />

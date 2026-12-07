@@ -24,9 +24,15 @@ public class MainActivity extends Activity {
         body.addView(Ui.bigButton(this, "Link Saver", "Link Saver", 0xFF3949AB));
         body.addView(Ui.bigButton(this, "Notepad", "Notepad", 0xFF00838F));
         body.addView(Ui.bigButton(this, "Password Saver", "Password Saver", 0xFF5D4037));
-        body.addView(Ui.bigButton(this, "Knowledge Hub", "Knowledge Hub", 0xFF2E7D32));
+        body.addView(Ui.bigButton(this, "Study Hub", "Study Hub", 0xFF2E7D32));
         body.addView(Ui.bigButton(this, "Text Translator", "Text Translator", 0xFF00695C));
         body.addView(Ui.bigButton(this, "Selfie", "Selfie", 0xFFD81B60));
+        body.addView(Ui.bigButton(this, "Unit Converter", "Unit Converter", 0xFF558B2F));
+        body.addView(Ui.bigButton(this, "Scanner", "Scanner", 0xFF0277BD));
+        body.addView(Ui.bigButton(this, "Color Identifier", "Color Identifier", 0xFFAD1457));
+        body.addView(Ui.bigButton(this, "Voice Recorder", "Voice Recorder", 0xFFD84315));
+        body.addView(Ui.bigButton(this, "My Player", "My Player", 0xFF00695C));
+        body.addView(Ui.bigButton(this, "Reminders", "Reminders", 0xFF4527A0));
         body.addView(Ui.bigButton(this, "More options", "More options", 0xFF546E7A));
         if (b == null) new Thread(new Runnable() { @Override public void run() { Library.cleanCache(MainActivity.this); } }).start();
         if (b == null && !startChecked) {
@@ -57,7 +63,13 @@ public class MainActivity extends Activity {
         click(body.getChildAt(9), new Intent(this, KnowledgeHubActivity.class));
         click(body.getChildAt(10), new Intent(this, TranslatorActivity.class));
         click(body.getChildAt(11), new Intent(this, SelfieActivity.class));
-        click(body.getChildAt(12), new Intent(this, MoreActivity.class));
+        click(body.getChildAt(12), new Intent(this, UnitConverterActivity.class));
+        click(body.getChildAt(13), new Intent(this, ScannerActivity.class));
+        click(body.getChildAt(14), new Intent(this, ColorActivity.class));
+        click(body.getChildAt(15), new Intent(this, RecorderActivity.class));
+        click(body.getChildAt(16), new Intent(this, MyPlayerActivity.class));
+        click(body.getChildAt(17), new Intent(this, RemindersActivity.class));
+        click(body.getChildAt(18), new Intent(this, MoreActivity.class));
     }
 
     private Intent placeholder(String title, String text) {

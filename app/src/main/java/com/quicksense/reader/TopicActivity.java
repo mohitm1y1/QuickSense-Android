@@ -1,6 +1,18 @@
 package com.quicksense.reader;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.DialogInterface;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
+import android.text.InputType;
+import android.view.inputmethod.EditorInfo;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import java.util.ArrayList;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
@@ -27,6 +39,18 @@ public class TopicActivity extends Activity {
     private Button next;
     private Button export;
     private TextView heading;
+    private Button read;
+    private TextToSpeech tts;
+    private boolean ttsReady;
+    private boolean reading;
+    private List<String> chunks = new ArrayList<String>();
+    private int chunkIx;
+    private int readToken;
+    private final Handler h = new Handler(Looper.getMainLooper());
+    private boolean sleepOn;
+    private long sleepEndAt;
+    private final Runnable sleepEnd = new Runnable() { @Override public void run() { sleepFinished("Sleep timer ended. Reading stopped."); } };
+    private final Runnable sleepOneMinute = new Runnable() { @Override public void run() { if (sleepOn) say("One minute left on the sleep timer."); } };
 
     @Override
     protected void onCreate(Bundle b) {
@@ -35,7 +59,7 @@ public class TopicActivity extends Activity {
         lang = getIntent().getStringExtra("lang");
         title = getIntent().getStringExtra("title");
         if (lang == null || title == null) { finish(); return; }
-        LinearLayout body = Ui.page(this, "Topic Reader", "Read the topic one page at a time. Use Previous Page and Next Page. Export saves the full topic as a text file.");
+        LinearLayout body = Ui.page(this, "Topic Reader", "Read the topic one page at a time. Swipe two fingers left or right, or use Previous Page and Next Page, to change page. Read aloud turns pages by itself. Jump to page, Speed and Sleep timer work as in the Document Reader. Export saves the full topic as a text file.");
         heading = Ui.text(this, title, 24, true);
         heading.setTypeface(null, android.graphics.Typeface.BOLD);
         heading.setAccessibilityHeading(true);
@@ -44,13 +68,65 @@ public class TopicActivity extends Activity {
         pageStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         body.addView(pageStatus);
         pageText = Ui.text(this, "", 18, true);
-        body.addView(pageText);
+        SwipeFrameLayout swipe = new SwipeFrameLayout(this, null);
+        swipe.setMinimumHeight(Math.round(240 * getResources().getDisplayMetrics().density));
+        swipe.addView(pageText);
+        swipe.setPageListener(new SwipeFrameLayout.PageListener() {
+            @Override
+            public void onPage(boolean nx) { stopReading(); show(page + (nx ? 1 : -1)); }
+        });
+        pageText.setAccessibilityDelegate(swipe.pageDelegate);
+        body.addView(swipe);
         prev = Ui.bigButton(this, "Previous Page", "Previous Page", 0xFF1E88E5);
         next = Ui.bigButton(this, "Next Page", "Next Page", 0xFF1E88E5);
         export = Ui.bigButton(this, "Export full topic", "Export the full topic as a text file", 0xFF8E24AA);
+        read = Ui.bigButton(this, "Read aloud", "Read aloud", 0xFFF4511E);
+        Button jump = Ui.bigButton(this, "Jump to page", "Jump to page", 0xFF1E88E5);
+        Button speed = Ui.bigButton(this, "Speed", "Speed", 0xFF6D4C41);
+        Button sleep = Ui.bigButton(this, "Sleep timer", "Sleep timer", 0xFF3949AB);
         body.addView(prev);
         body.addView(next);
+        body.addView(read);
+        body.addView(jump);
+        body.addView(speed);
+        body.addView(sleep);
         body.addView(export);
+        tts = AppSettings.newTts(this, new TextToSpeech.OnInitListener() {
+            @Override
+            public void onInit(int st) {
+                ttsReady = st == TextToSpeech.SUCCESS;
+                if (ttsReady) tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                    @Override public void onStart(String id) {}
+                    @Override public void onError(String id) {}
+                    @Override
+                    public void onDone(final String id) {
+                        h.post(new Runnable() { @Override public void run() { chunkDone(id); } });
+                    }
+                });
+            }
+        });
+        read.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { if (reading) { stopReading(); say("Reading stopped."); } else startReading(); }
+        });
+        jump.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { showJump(); }
+        });
+        speed.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { showSpeed(); }
+        });
+        sleep.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (sleepOn) showSleepStatus();
+                else SleepDialog.show(TopicActivity.this, new SleepDialog.OnChosen() {
+                    @Override public void minutes(int m) { startSleep(m); }
+                }, new Runnable() { public void run() { say("The minimum is 1 minute."); } },
+                   new Runnable() { public void run() { say("The maximum is 30 minutes."); } });
+            }
+        });
         status = Ui.text(this, "", 18, true);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         body.addView(status);
@@ -61,11 +137,11 @@ public class TopicActivity extends Activity {
         export.setEnabled(false);
         prev.setOnClickListener(new View.OnClickListener() {
             @Override
-            public void onClick(View v) { show(page - 1); }
+            public void onClick(View v) { stopReading(); show(page - 1); }
         });
         next.setOnClickListener(new View.OnClickListener() {
             @Override
-            public void onClick(View v) { show(page + 1); }
+            public void onClick(View v) { stopReading(); show(page + 1); }
         });
         export.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -98,6 +174,195 @@ public class TopicActivity extends Activity {
                 });
             }
         }).start();
+    }
+
+    private void say(String m) { status.setText(m); }
+
+    // ---- read aloud
+    private void startReading() {
+        if (pages == null || pages.isEmpty()) { say("The topic is still loading."); return; }
+        if (!ttsReady) { say("Speech is not ready yet."); return; }
+        reading = true;
+        read.setText("Stop reading");
+        read.setContentDescription("Stop reading");
+        speakPage();
+    }
+
+    private void speakPage() {
+        chunks = TextTools.splitLong(pages.get(page), 3000);
+        chunkIx = 0;
+        readToken++;
+        speakChunk();
+    }
+
+    private void speakChunk() {
+        if (!reading) return;
+        if (chunkIx >= chunks.size()) return;
+        tts.speak(chunks.get(chunkIx), TextToSpeech.QUEUE_FLUSH, null, readToken + ":" + chunkIx);
+    }
+
+    private void chunkDone(String id) {
+        if (!reading || id == null || !id.startsWith(readToken + ":")) return;
+        chunkIx++;
+        if (chunkIx < chunks.size()) { speakChunk(); return; }
+        if (sleepOn && SystemClock.uptimeMillis() >= sleepEndAt) { sleepFinished("Sleep timer ended. Reading stopped."); return; }
+        if (page + 1 >= pages.size()) {
+            stopReading();
+            if (sleepOn) sleepFinished("End of the topic. Sleep timer stopped."); else say("End of the topic.");
+            return;
+        }
+        show(page + 1);
+        speakPage();
+    }
+
+    private void stopReading() {
+        reading = false;
+        readToken++;
+        if (tts != null) tts.stop();
+        if (read != null) { read.setText("Read aloud"); read.setContentDescription("Read aloud"); }
+    }
+
+    // ---- jump
+    private void showJump() {
+        if (pages == null || pages.isEmpty()) { say("The topic is still loading."); return; }
+        final int count = pages.size();
+        final EditText input = new EditText(this);
+        input.setInputType(InputType.TYPE_CLASS_NUMBER);
+        input.setHint("Page number");
+        input.setContentDescription("Page number, from 1 to " + count);
+        input.setSingleLine(true);
+        input.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        FrameLayout box = new FrameLayout(this);
+        int pad = Math.round(24 * getResources().getDisplayMetrics().density);
+        box.setPadding(pad, pad / 2, pad, 0);
+        box.addView(input);
+        final AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Jump to page")
+                .setMessage("Enter a page number from 1 to " + count + ". You are on page " + (page + 1) + ".")
+                .setView(box)
+                .setPositiveButton("Go", null)
+                .setNegativeButton("Cancel", null)
+                .create();
+        dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+        dialog.show();
+        dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                int n = -1;
+                try { n = Integer.parseInt(input.getText().toString().trim()); } catch (NumberFormatException ignored) {}
+                if (n < 1 || n > count) {
+                    input.setError("Enter a number from 1 to " + count);
+                    say("Please enter a page number from 1 to " + count + ".");
+                    return;
+                }
+                dialog.dismiss();
+                boolean was = reading;
+                stopReading();
+                show(n - 1);
+                if (was) startReading();
+            }
+        });
+    }
+
+    // ---- speed
+    private void showSpeed() {
+        final List<Float> values = new ArrayList<Float>();
+        List<String> labels = new ArrayList<String>();
+        float[] quick = {1.0f, 1.5f, 2.0f};
+        for (float q : quick) { values.add(q); labels.add("Quick: " + AppSettings.percent(q)); }
+        for (float v = AppSettings.RATE_MIN; v <= AppSettings.RATE_MAX + 0.001f; v += AppSettings.RATE_STEP) {
+            values.add(v);
+            labels.add(AppSettings.percent(v));
+        }
+        float cur = AppSettings.rate(this);
+        int checked = -1;
+        for (int i = 3; i < values.size(); i++) if (Math.abs(values.get(i) - cur) < 0.01f) checked = i;
+        new AlertDialog.Builder(this)
+                .setTitle("Speed, now " + AppSettings.percent(cur))
+                .setSingleChoiceItems(labels.toArray(new String[0]), checked, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int which) {
+                        d.dismiss();
+                        AppSettings.setRate(TopicActivity.this, values.get(which));
+                        boolean was = reading;
+                        stopReading();
+                        if (tts != null) tts.shutdown();
+                        ttsReady = false;
+                        tts = AppSettings.newTts(TopicActivity.this, new TextToSpeech.OnInitListener() {
+                            @Override
+                            public void onInit(int st) {
+                                ttsReady = st == TextToSpeech.SUCCESS;
+                                if (ttsReady) tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                                    @Override public void onStart(String id) {}
+                                    @Override public void onError(String id) {}
+                                    @Override
+                                    public void onDone(final String id) {
+                                        h.post(new Runnable() { @Override public void run() { chunkDone(id); } });
+                                    }
+                                });
+                            }
+                        });
+                        say("Speed " + AppSettings.percent(AppSettings.rate(TopicActivity.this)) + (was ? ". Press Read aloud to continue." : "."));
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    // ---- sleep timer
+    private String sleepLeftText() {
+        long left = Math.max(0, sleepEndAt - SystemClock.uptimeMillis());
+        long sec = (left + 999) / 1000;
+        long m = sec / 60;
+        long r = sec % 60;
+        StringBuilder b = new StringBuilder();
+        if (m > 0) b.append(m).append(m == 1 ? " minute" : " minutes");
+        if (m > 0 && r > 0) b.append(" ");
+        if (r > 0 || m == 0) b.append(r).append(r == 1 ? " second" : " seconds");
+        return b.toString();
+    }
+
+    private void startSleep(int minutes) {
+        h.removeCallbacks(sleepEnd);
+        h.removeCallbacks(sleepOneMinute);
+        sleepOn = true;
+        sleepEndAt = SystemClock.uptimeMillis() + minutes * 60000L;
+        h.postDelayed(sleepEnd, minutes * 60000L);
+        if (minutes > 1) h.postDelayed(sleepOneMinute, (minutes - 1) * 60000L);
+        say("Sleep timer started for " + SleepDialog.minutesText(minutes) + ". Reading aloud starts now and will stop when the time ends.");
+        if (!reading) startReading();
+    }
+
+    private void showSleepStatus() {
+        new AlertDialog.Builder(this).setTitle("Sleep timer")
+                .setMessage(sleepLeftText() + " left. Reading stops when the time ends.")
+                .setPositiveButton("Cancel timer", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int w) {
+                        h.removeCallbacks(sleepEnd);
+                        h.removeCallbacks(sleepOneMinute);
+                        sleepOn = false;
+                        say("Sleep timer cancelled. Reading goes on until you stop it.");
+                    }
+                })
+                .setNegativeButton("Close", null)
+                .show();
+    }
+
+    private void sleepFinished(String msg) {
+        h.removeCallbacks(sleepEnd);
+        h.removeCallbacks(sleepOneMinute);
+        sleepOn = false;
+        stopReading();
+        say(msg);
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        h.removeCallbacksAndMessages(null);
+        reading = false;
+        if (tts != null) { tts.stop(); tts.shutdown(); }
     }
 
     private String attribution() {

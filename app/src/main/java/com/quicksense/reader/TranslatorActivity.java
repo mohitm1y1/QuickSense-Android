@@ -53,6 +53,10 @@ public class TranslatorActivity extends Activity {
     private Translator translator;
     private TextToSpeech tts;
     private boolean ttsReady;
+    private Button speakBtn;
+    private boolean speaking;
+    private int spokenOffset;
+    private int baseOffset;
     private boolean busy;
     private long startedAt;
 
@@ -92,13 +96,26 @@ public class TranslatorActivity extends Activity {
         actions.setVisibility(View.GONE);
         Button copy = Ui.bigButton(this, "Copy", "Copy the translation", 0xFF1E88E5);
         Button speak = Ui.bigButton(this, "Speak", "Speak the translation", 0xFFF4511E);
+        speakBtn = speak;
         actions.addView(copy);
         actions.addView(speak);
         body.addView(actions);
 
         tts = AppSettings.newTts(this, new TextToSpeech.OnInitListener() {
             @Override
-            public void onInit(int st) { ttsReady = st == TextToSpeech.SUCCESS; }
+            public void onInit(int st) {
+                ttsReady = st == TextToSpeech.SUCCESS;
+                if (ttsReady) tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
+                    @Override public void onStart(String id) {}
+                    @Override public void onError(String id) { main.post(new Runnable() { public void run() { setSpeaking(false); } }); }
+                    @Override
+                    public void onRangeStart(String id, int start, int end, int frame) { spokenOffset = baseOffset + start; }
+                    @Override
+                    public void onDone(String id) {
+                        main.post(new Runnable() { public void run() { spokenOffset = 0; setSpeaking(false); } });
+                    }
+                });
+            }
         });
         fromBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -226,7 +243,7 @@ public class TranslatorActivity extends Activity {
                     public void onSuccess(String out) {
                         busy = false;
                         main.removeCallbacks(tick);
-                        resultText = out;
+                        resultText = out; spokenOffset = 0; if (speaking) { tts.stop(); setSpeaking(false); }
                         resultLang = to;
                         result.setText(out);
                         result.setContentDescription("Translation to " + name(to) + ". " + out);
@@ -252,14 +269,31 @@ public class TranslatorActivity extends Activity {
         });
     }
 
+    private void setSpeaking(boolean on) {
+        speaking = on;
+        String t = on ? "Pause translation" : "Speak";
+        speakBtn.setText(t);
+        speakBtn.setContentDescription(on ? "Pause translation" : "Speak the translation");
+    }
+
     private void speak() {
+        if (speaking) {
+            tts.stop();
+            setSpeaking(false);
+            status.setText("Paused. Press Speak to continue.");
+            return;
+        }
         if (!ttsReady) { status.setText("Speech is not ready yet."); return; }
         int r = tts.setLanguage(Locale.forLanguageTag(resultLang));
         if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) {
             status.setText("This phone has no " + name(resultLang) + " voice. Install one in the text to speech settings.");
             return;
         }
-        tts.speak(resultText, TextToSpeech.QUEUE_FLUSH, null, "translation");
+        if (spokenOffset <= 0 || spokenOffset >= resultText.length()) spokenOffset = 0;
+        baseOffset = spokenOffset;
+        setSpeaking(true);
+        status.setText("");
+        tts.speak(resultText.substring(baseOffset), TextToSpeech.QUEUE_FLUSH, null, "translation");
     }
 
     @Override

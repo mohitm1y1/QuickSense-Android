@@ -20,7 +20,7 @@ import org.json.JSONArray;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Knowledge Hub: finds readable topic pages (Wikipedia) in a chosen language. */
+/** Study Hub: finds readable topic pages (Wikipedia) in a chosen language. */
 public class KnowledgeHubActivity extends Activity {
     private EditText topic;
     private Button langBtn;
@@ -38,7 +38,7 @@ public class KnowledgeHubActivity extends Activity {
         super.onCreate(b);
         prefs = getSharedPreferences("knowledge", Context.MODE_PRIVATE);
         lang = prefs.getString("lang", "en");
-        LinearLayout body = Ui.page(this, "Knowledge Hub", "Find readable pages about any topic, in the language you choose. "
+        LinearLayout body = Ui.page(this, "Study Hub", "Find readable pages about any topic, in the language you choose. "
                 + "Type a topic or choose a trending or recent search, choose a language, then press Search Topic. "
                 + "Open a result, move between its pages with Previous Page and Next Page, and export the full topic as a text file. "
                 + "Recent searches and your last language are remembered. Needs internet. Results and languages depend on the service. "
