@@ -57,94 +57,25 @@ public class DocumentConverterActivity extends Activity {
         super.onCreate(b);
         PDFBoxResourceLoader.init(getApplicationContext());
         body = Ui.page(this, "Document Converter", "Convert between PDF, Word, text and EPUB. Works without internet.");
-        Button lib = Ui.bigButton(this, "Choose from library", "Choose from your library", 0xFF1E88E5);
-        Button phone = Ui.bigButton(this, "Choose from phone", "Choose a file from your phone. PDF, Word, text or EPUB.", 0xFF00897B);
-        body.addView(lib);
-        body.addView(phone);
-        srcLabel = Ui.text(this, "", 18, true);
+        srcLabel = Ui.text(this, "", 22, true);
+        srcLabel.setTypeface(null, android.graphics.Typeface.BOLD);
         body.addView(srcLabel);
         formats = new LinearLayout(this);
         formats.setOrientation(LinearLayout.VERTICAL);
         body.addView(formats);
-        status = Ui.text(this, "Choose a document to convert.", 18, true);
+        status = Ui.text(this, "", 18, true);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         body.addView(status);
         outBox = new LinearLayout(this);
         outBox.setOrientation(LinearLayout.VERTICAL);
         body.addView(outBox);
-        lib.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) { chooseFromLibrary(); }
-        });
-        phone.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-                i.addCategory(Intent.CATEGORY_OPENABLE);
-                i.setType("*/*");
-                i.putExtra(Intent.EXTRA_MIME_TYPES, new String[] {"application/pdf", "text/plain", "application/epub+zip",
-                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/octet-stream"});
-                startActivityForResult(i, REQ_PICK);
-            }
-        });
-    }
-
-    private void chooseFromLibrary() {
-        if (working) { status.setText("Please wait, a conversion is running."); return; }
-        final List<Library.Book> books = Library.list(this);
-        if (books.isEmpty()) {
-            status.setText("Your library is empty. Use Choose from phone instead.");
+        String path = getIntent().getStringExtra("path");
+        String type = getIntent().getStringExtra("type");
+        if (path == null || type == null || !new File(path).exists()) {
+            status.setText("No document was chosen. Go back and choose one.");
             return;
         }
-        String[] names = new String[books.size()];
-        for (int i = 0; i < names.length; i++) names[i] = books.get(i).title;
-        new AlertDialog.Builder(this).setTitle("Choose a document").setItems(names, new DialogInterface.OnClickListener() {
-            @Override
-            public void onClick(DialogInterface d, int which) {
-                Library.Book bk = books.get(which);
-                setSource(bk.file(DocumentConverterActivity.this), bk.ext, DocMeta.stripExt(bk.title, bk.ext), false);
-            }
-        }).setNegativeButton("Cancel", null).show();
-    }
-
-    @Override
-    protected void onActivityResult(int req, int res, Intent data) {
-        super.onActivityResult(req, res, data);
-        if (req != REQ_PICK || res != RESULT_OK || data == null || data.getData() == null) return;
-        if (working) { status.setText("Please wait, a conversion is running."); return; }
-        final Uri uri = data.getData();
-        final String name = displayName(uri);
-        final String type = DocTypes.detect(name, getContentResolver().getType(uri));
-        if (type == null) {
-            status.setText("This file type is not supported. Choose a PDF, Word, text or EPUB file.");
-            return;
-        }
-        status.setText("Opening " + name + " ...");
-        working = true;
-        new Thread(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    final File out = new File(getCacheDir(), "convsrc-" + System.currentTimeMillis() + "." + type);
-                    InputStream in = getContentResolver().openInputStream(uri);
-                    if (in == null) throw new Exception("no stream");
-                    FileOutputStream fos = new FileOutputStream(out);
-                    byte[] buf = new byte[65536];
-                    int n;
-                    while ((n = in.read(buf)) > 0) fos.write(buf, 0, n);
-                    fos.close();
-                    in.close();
-                    working = false;
-                    runOnUiThread(new Runnable() {
-                        @Override
-                        public void run() { setSource(out, type, DocMeta.stripExt(name, type), true); }
-                    });
-                } catch (Exception e) {
-                    working = false;
-                    post("Could not open that file. Please try another document.");
-                }
-            }
-        }).start();
+        setSource(new File(path), type, getIntent().getStringExtra("title"), getIntent().getBooleanExtra("temp", false));
     }
 
     private void setSource(File f, String type, String title, boolean temp) {
@@ -155,20 +86,21 @@ public class DocumentConverterActivity extends Activity {
         srcTemp = temp;
         outBox.removeAllViews();
         formats.removeAllViews();
-        srcLabel.setText("Document: " + srcTitle + " (" + type.toUpperCase() + ")");
+        srcLabel.setText("Current format is " + type.toUpperCase() + ". Which format do you want to change to?");
+        srcLabel.setContentDescription("Current format is " + type.toUpperCase() + ". Which format do you want to change to? Document: " + srcTitle);
         final String[] all = {"txt", "epub", "docx", "pdf"};
-        final String[] label = {"Text (TXT)", "EPUB book", "Word (DOCX)", "PDF"};
+        final String[] label = {"TXT", "EPUB", "DOCX", "PDF"};
         for (int i = 0; i < all.length; i++) {
             if (all[i].equals(type)) continue;
             final String target = all[i];
-            Button btn = Ui.bigButton(this, "Convert to " + label[i], "Convert to " + label[i], 0xFFF4511E);
+            Button btn = Ui.bigButton(this, "Change to " + label[i], "Change to " + label[i], 0xFFF4511E);
             formats.addView(btn);
             btn.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) { convert(target); }
             });
         }
-        status.setText("Chosen " + srcTitle + ". Pick the format to convert to.");
+        status.setText("Document: " + srcTitle);
         srcLabel.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_FOCUSED);
     }
 

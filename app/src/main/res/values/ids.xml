@@ -2,4 +2,5 @@
 <resources>
     <item name="action_next_page" type="id" />
     <item name="action_prev_page" type="id" />
+    <item name="qs_insets" type="id" />
 </resources>

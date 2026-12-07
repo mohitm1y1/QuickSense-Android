@@ -505,7 +505,9 @@ public class ReaderActivity extends Activity {
                     pageArea.changePage(now < was);
                 }
             };
-            registerReceiver(volReceiver, new android.content.IntentFilter("android.media.VOLUME_CHANGED_ACTION"));
+            android.content.IntentFilter vf = new android.content.IntentFilter("android.media.VOLUME_CHANGED_ACTION");
+            if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(volReceiver, vf, android.content.Context.RECEIVER_EXPORTED);
+            else registerReceiver(volReceiver, vf);
         } else if (!want && volReceiver != null) {
             try { unregisterReceiver(volReceiver); } catch (Exception ignored) {}
             volReceiver = null;
@@ -854,6 +856,9 @@ public class ReaderActivity extends Activity {
         final List<Runnable> acts = new ArrayList<Runnable>();
         add(items, acts, "Change voice", new Runnable() { public void run() { startActivity(new android.content.Intent(ReaderActivity.this, VoiceActivity.class)); } });
         add(items, acts, "Speed, now " + AppSettings.percent(AppSettings.rate(this)), new Runnable() { public void run() { showSpeedDialog(); } });
+        if (doc != null && doc.isPdf()) {
+            add(items, acts, "Auto OCR for this document: " + (docAutoOcr() ? "on" : "off") + ". Press to switch", new Runnable() { public void run() { toggleDocOcr(); } });
+        }
         add(items, acts, "Search document", new Runnable() { public void run() { showSearchDialog(); } });
         if (!matches.isEmpty()) {
             add(items, acts, "Next match", new Runnable() { public void run() { stepMatch(1); } });
@@ -864,9 +869,6 @@ public class ReaderActivity extends Activity {
         add(items, acts, "Document information", new Runnable() { public void run() { showInfo(); } });
         add(items, acts, marked ? "Remove bookmark from this page" : "Bookmark this page", new Runnable() { public void run() { toggleBookmark(); } });
         add(items, acts, "Go to a bookmark", new Runnable() { public void run() { showBookmarks(); } });
-        if (doc != null && doc.isPdf()) {
-            add(items, acts, "Automatic OCR for this document: " + (docAutoOcr() ? "on" : "off") + ". Press to switch", new Runnable() { public void run() { toggleDocOcr(); } });
-        }
         new AlertDialog.Builder(this)
                 .setTitle("More options")
                 .setItems(items.toArray(new String[0]), new DialogInterface.OnClickListener() {

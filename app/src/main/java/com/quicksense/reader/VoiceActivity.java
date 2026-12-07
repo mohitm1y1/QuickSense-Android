@@ -97,7 +97,7 @@ public class VoiceActivity extends Activity {
         status = Ui.text(this, "", 18, true);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         body.addView(status);
-        body.addView(Ui.text(this, "Speech rate goes from 50% to 300% and pitch from 50% to 200%, in steps of 5%. 100% is normal. Android does not tell apps an engine's own limits or its sampling rate, so the same range is used for every engine.", 16, true));
+        body.addView(Ui.text(this, "Speech rate goes from 50% to 600% and pitch from 50% to 200%, in steps of 5%. 100% is normal. Android does not tell apps an engine's own limits or its sampling rate, so the same range is used for every engine.", 16, true));
 
         showValues();
         showLabels();

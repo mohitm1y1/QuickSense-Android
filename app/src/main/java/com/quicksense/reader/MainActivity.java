@@ -19,6 +19,7 @@ public class MainActivity extends Activity {
         body.addView(Ui.bigButton(this, "Image Describer", "Image Describer. Describe a picture on your phone.", 0xFF00897B));
         body.addView(Ui.bigButton(this, "Document Analyzer", "Document Analyzer. Counts, outline, keywords, key sentences and find, for any document.", 0xFFF4511E));
         body.addView(Ui.bigButton(this, "Document Converter", "Document Converter. Convert between PDF, Word, text and EPUB.", 0xFF8E24AA));
+        body.addView(Ui.bigButton(this, "Document Creator", "Document Creator. Write a new document and save it as EPUB, PDF, TXT or DOCX.", 0xFF6D4C41));
         body.addView(Ui.bigButton(this, "More options", "More options. About us and Contact us.", 0xFF546E7A));
         if (b == null) new Thread(new Runnable() { @Override public void run() { Library.cleanCache(MainActivity.this); } }).start();
         if (b == null && !startChecked) {
@@ -40,8 +41,9 @@ public class MainActivity extends Activity {
         click(body.getChildAt(0), new Intent(this, DocReaderActivity.class));
         click(body.getChildAt(1), new Intent(this, ImageDescriberActivity.class));
         click(body.getChildAt(2), new Intent(this, DocumentAnalyzerActivity.class));
-        click(body.getChildAt(3), new Intent(this, DocumentConverterActivity.class));
-        click(body.getChildAt(4), new Intent(this, MoreActivity.class));
+        click(body.getChildAt(3), new Intent(this, ConverterStartActivity.class));
+        click(body.getChildAt(4), new Intent(this, CreatorActivity.class));
+        click(body.getChildAt(5), new Intent(this, MoreActivity.class));
     }
 
     private Intent placeholder(String title, String text) {

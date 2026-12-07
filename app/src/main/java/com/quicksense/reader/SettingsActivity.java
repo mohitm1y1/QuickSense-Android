@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
-import android.speech.tts.TextToSpeech;
 import android.view.View;
 import android.widget.Button;
 import android.widget.CompoundButton;
@@ -22,9 +21,7 @@ import java.util.Locale;
 
 public class SettingsActivity extends Activity {
     private static final int REQ_SOUND = 51, REQ_FOLDER = 52, REQ_BACKUP = 53, REQ_RESTORE = 54;
-    private TextToSpeech tts;
-    private boolean ttsReady;
-    private TextView rateText, pitchText, sizeText, status, folderText, soundText;
+    private TextView sizeText, status, folderText, soundText;
     private LinearLayout body;
 
     @Override
@@ -137,69 +134,14 @@ public class SettingsActivity extends Activity {
 
         // OCR
         head("Scanned PDFs");
-        body.addView(sw("Read scanned pages automatically with OCR", AppSettings.autoOcr(this), new CompoundButton.OnCheckedChangeListener() {
+        body.addView(sw("Read scanned pages automatically with OCR, default for new documents", AppSettings.autoOcr(this), new CompoundButton.OnCheckedChangeListener() {
             @Override
             public void onCheckedChanged(CompoundButton c, boolean on) {
                 AppSettings.setAutoOcr(SettingsActivity.this, on);
                 status.setText(on ? "Scanned pages are read automatically." : "Scanned pages wait for you to press the OCR button.");
             }
         }));
-        body.addView(Ui.text(this, "OCR reads Hindi and English together, so there is no language choice.", 16, true));
-
-        // voice
-        head("Read aloud voice engine");
-        RadioGroup eg = new RadioGroup(this);
-        final List<AppSettings.Engine> engines = AppSettings.installedEngines(this);
-        RadioButton def = radio("Phone default");
-        def.setId(200);
-        eg.addView(def);
-        String cur = AppSettings.engine(this);
-        int checked = 200;
-        for (int i = 0; i < engines.size(); i++) {
-            RadioButton rb = radio(engines.get(i).label);
-            rb.setId(201 + i);
-            eg.addView(rb);
-            if (engines.get(i).pkg.equals(cur)) checked = 201 + i;
-        }
-        eg.check(checked);
-        eg.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
-            @Override
-            public void onCheckedChanged(RadioGroup g, int id) {
-                AppSettings.setEngine(SettingsActivity.this, id == 200 ? "" : engines.get(id - 201).pkg);
-                status.setText("Voice engine changed. Press Test voice to hear it.");
-                restartTts();
-            }
-        });
-        body.addView(eg);
-        if (engines.isEmpty()) body.addView(Ui.text(this, "No other voice engines were found. The phone default is used.", 16, true));
-
-        rateText = Ui.text(this, "", 18, true);
-        rateText.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        body.addView(rateText);
-        body.addView(btn("Slower", 0xFF546E7A, new View.OnClickListener() {
-            @Override
-            public void onClick(View v) { AppSettings.setRate(SettingsActivity.this, AppSettings.rate(SettingsActivity.this) - AppSettings.RATE_STEP); showVoice(); }
-        }));
-        body.addView(btn("Faster", 0xFF546E7A, new View.OnClickListener() {
-            @Override
-            public void onClick(View v) { AppSettings.setRate(SettingsActivity.this, AppSettings.rate(SettingsActivity.this) + AppSettings.RATE_STEP); showVoice(); }
-        }));
-        pitchText = Ui.text(this, "", 18, true);
-        pitchText.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        body.addView(pitchText);
-        body.addView(btn("Lower pitch", 0xFF546E7A, new View.OnClickListener() {
-            @Override
-            public void onClick(View v) { AppSettings.setPitch(SettingsActivity.this, AppSettings.pitch(SettingsActivity.this) - 0.25f); showVoice(); }
-        }));
-        body.addView(btn("Higher pitch", 0xFF546E7A, new View.OnClickListener() {
-            @Override
-            public void onClick(View v) { AppSettings.setPitch(SettingsActivity.this, AppSettings.pitch(SettingsActivity.this) + 0.25f); showVoice(); }
-        }));
-        showVoice();
-        body.addView(btn("Test voice", 0xFF00897B, new View.OnClickListener() {
-            @Override
-            public void onClick(View v) { speakTest(); }
-        }));
+        body.addView(Ui.text(this, "OCR reads Hindi and English together, so there is no language choice. Each PDF can change this in the reader, under More options. Voice, speed and pitch are also in the reader, under More options, then Change voice.", 16, true));
 
         // converted files
         head("Where converted files are saved");
@@ -256,7 +198,6 @@ public class SettingsActivity extends Activity {
         }));
         body.addView(Ui.text(this, "Restore adds the books from a backup. It never removes or replaces books you already have.", 16, true));
         body.addView(status);
-        restartTts();
     }
 
     private void pickFolder() {
@@ -351,12 +292,6 @@ public class SettingsActivity extends Activity {
         sizeText.setText("Reading text size: " + Math.round(AppSettings.textScale(this) * 100) + " percent");
     }
 
-    private void showVoice() {
-        rateText.setText("Speech speed: " + String.format(Locale.US, "%.2f", AppSettings.rate(this)) + " times normal");
-        pitchText.setText("Pitch: " + String.format(Locale.US, "%.2f", AppSettings.pitch(this)) + " times normal");
-        if (ttsReady) { tts.setSpeechRate(AppSettings.rate(this)); tts.setPitch(AppSettings.pitch(this)); }
-    }
-
     private void head(String t) {
         TextView v = Ui.text(this, t, 24, true);
         v.setTypeface(null, android.graphics.Typeface.BOLD);
@@ -390,29 +325,8 @@ public class SettingsActivity extends Activity {
         return rb;
     }
 
-    private void restartTts() {
-        ttsReady = false;
-        if (tts != null) { tts.stop(); tts.shutdown(); }
-        tts = AppSettings.newTts(this, new TextToSpeech.OnInitListener() {
-            @Override
-            public void onInit(int st) { ttsReady = st == TextToSpeech.SUCCESS; }
-        });
-    }
-
-    private void speakTest() {
-        if (!ttsReady) {
-            status.setText("The voice engine is not ready yet. Try again in a moment.");
-            return;
-        }
-        tts.setLanguage(Locale.getDefault());
-        tts.setSpeechRate(AppSettings.rate(this));
-        tts.setPitch(AppSettings.pitch(this));
-        tts.speak("This is how Read aloud sounds in QuickSense.", TextToSpeech.QUEUE_FLUSH, null, "test");
-    }
-
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        if (tts != null) { tts.stop(); tts.shutdown(); }
     }
 }

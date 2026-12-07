@@ -17,7 +17,7 @@ public final class AppSettings {
 
     private static final String PREFS = "qs_settings";
     public static final int THEME_SYSTEM = 0, THEME_LIGHT = 1, THEME_DARK = 2;
-    public static final float RATE_MIN = 0.5f, RATE_MAX = 3.0f, RATE_STEP = 0.25f, RATE_FINE = 0.05f;
+    public static final float RATE_MIN = 0.5f, RATE_MAX = 6.0f, RATE_STEP = 0.25f, RATE_FINE = 0.05f;
 
     private static SharedPreferences sp(Context c) { return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
 
