@@ -9,11 +9,25 @@ import android.widget.LinearLayout;
 /** Home screen. */
 public class MainActivity extends Activity {
     private static boolean startChecked;
+    private static boolean reopened;
 
     @Override
     protected void onCreate(Bundle b) {
         AppSettings.applyTheme(this);
         super.onCreate(b);
+        if (b == null && (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0 || b == null) {
+            android.content.SharedPreferences lo = getSharedPreferences("last_open", MODE_PRIVATE);
+            String lp = lo.getString("path", "");
+            if (lo.getBoolean("open", false) && !lp.isEmpty() && new java.io.File(lp).exists() && !reopened) {
+                reopened = true;
+                Intent ri = new Intent(this, ReaderActivity.class);
+                ri.putExtra(ReaderActivity.EXTRA_PATH, lp);
+                ri.putExtra(ReaderActivity.EXTRA_NAME, lo.getString("name", ""));
+                ri.putExtra(ReaderActivity.EXTRA_TYPE, lo.getString("type", ""));
+                ri.putExtra("key", lo.getString("key", ""));
+                startActivity(ri);
+            }
+        }
         LinearLayout body = Ui.page(this, "QuickSense", "Read, describe, analyze and convert documents.");
         body.addView(Ui.bigButton(this, "Document Reader", "Document Reader", 0xFF1E88E5));
         body.addView(Ui.bigButton(this, "Image Describer", "Image Describer", 0xFF00897B));

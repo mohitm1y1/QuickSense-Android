@@ -36,7 +36,7 @@ public class TextToolsActivity extends Activity {
         LinearLayout body = Ui.page(this, "Text Tools", "Type, paste or open text, then change it with one press. "
                 + "Clean up joins lines that were broken in the middle of a sentence, which fixes text copied from PDFs. "
                 + "The other buttons remove extra spaces, blank lines or repeated lines, sort lines, change letter case, find and replace, and count words. "
-                + "Undo brings back the text from before the last change. Read opens the text in the reader to listen to it. Nothing leaves your phone.");
+                + "Find links, Find emails and Find numbers list them from the text. Top words shows the most used words. Open file and Save file load and save plain text files. Undo brings back the text from before the last change. Read opens the text in the reader to listen to it. Nothing leaves your phone.");
         body.addView(Ui.text(this, "Your text", 18, true));
         input = new EditText(this);
         input.setContentDescription("Your text, edit box");
@@ -55,6 +55,16 @@ public class TextToolsActivity extends Activity {
         add(body, "Remove blank lines", 0xFF00897B, new Runnable() { public void run() { apply("Blank lines removed.", removeBlankLines(txt())); } });
         add(body, "Remove repeats", 0xFF00897B, new Runnable() { public void run() { apply("Repeated lines removed.", removeRepeats(txt())); } });
         add(body, "Sort lines", 0xFF00897B, new Runnable() { public void run() { apply("Lines sorted.", sortLines(txt())); } });
+        add(body, "Open file", 0xFF1E88E5, new Runnable() { public void run() { pick(false); } });
+        add(body, "Save file", 0xFF1E88E5, new Runnable() { public void run() { pick(true); } });
+        add(body, "Sentences to lines", 0xFF00897B, new Runnable() { public void run() { apply("One sentence per line.", sentenceLines(txt())); } });
+        add(body, "Number lines", 0xFF00897B, new Runnable() { public void run() { apply("Lines numbered.", numberLines(txt())); } });
+        add(body, "Reverse lines", 0xFF00897B, new Runnable() { public void run() { apply("Lines reversed.", reverseLines(txt())); } });
+        add(body, "Title case", 0xFF3949AB, new Runnable() { public void run() { apply("Title case.", titleCase(txt())); } });
+        add(body, "Find links", 0xFF6D4C41, new Runnable() { public void run() { extract("Links", "(?i)\\b(?:https?://|www\\.)[^\\s<>\"]+"); } });
+        add(body, "Find emails", 0xFF6D4C41, new Runnable() { public void run() { extract("Email addresses", "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}"); } });
+        add(body, "Find numbers", 0xFF6D4C41, new Runnable() { public void run() { extract("Numbers", "\\d[\\d,.]*\\d|\\d"); } });
+        add(body, "Top words", 0xFF546E7A, new Runnable() { public void run() { topWords(); } });
         add(body, "Capital letters", 0xFF3949AB, new Runnable() { public void run() { apply("All capital letters.", txt().toUpperCase(Locale.getDefault())); } });
         add(body, "Small letters", 0xFF3949AB, new Runnable() { public void run() { apply("All small letters.", txt().toLowerCase(Locale.getDefault())); } });
         add(body, "Find and replace", 0xFF6D4C41, new Runnable() { public void run() { findReplace(); } });
@@ -71,6 +81,114 @@ public class TextToolsActivity extends Activity {
         bt.setTextSize(20);
         body.addView(bt);
         bt.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { r.run(); } });
+    }
+
+    private static final int REQ_OPEN = 71, REQ_SAVE = 72;
+
+    private void pick(boolean save) {
+        try {
+            Intent i = new Intent(save ? Intent.ACTION_CREATE_DOCUMENT : Intent.ACTION_OPEN_DOCUMENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("text/plain");
+            if (save) {
+                if (txt().isEmpty()) { status.setText("There is no text yet."); return; }
+                i.putExtra(Intent.EXTRA_TITLE, "Text.txt");
+            }
+            startActivityForResult(i, save ? REQ_SAVE : REQ_OPEN);
+        } catch (Exception e) { status.setText("No file picker is available."); }
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (res != RESULT_OK || data == null || data.getData() == null) return;
+        try {
+            if (req == REQ_OPEN) {
+                java.io.InputStream in = getContentResolver().openInputStream(data.getData());
+                java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[8192]; int n; long tot = 0;
+                while ((n = in.read(buf)) > 0 && tot < 5000000) { bo.write(buf, 0, n); tot += n; }
+                in.close();
+                undoText = txt();
+                input.setText(bo.toString("UTF-8"));
+                status.setText("File opened.");
+            } else if (req == REQ_SAVE) {
+                java.io.OutputStream o = getContentResolver().openOutputStream(data.getData());
+                o.write(txt().getBytes("UTF-8"));
+                o.close();
+                status.setText("File saved.");
+            }
+        } catch (Exception e) { status.setText("The file could not be used."); }
+    }
+
+    static String sentenceLines(String s) {
+        String t = s.replaceAll("\\s*\\n\\s*", " ").trim();
+        return t.replaceAll("([.!?\u0964])\\s+", "$1\n");
+    }
+
+    static String numberLines(String s) {
+        String[] l = s.replace("\r\n", "\n").split("\n", -1);
+        StringBuilder sb = new StringBuilder();
+        int k = 0;
+        for (int i = 0; i < l.length; i++) {
+            if (i > 0) sb.append('\n');
+            if (l[i].trim().isEmpty()) sb.append(l[i]); else sb.append(++k).append(". ").append(l[i]);
+        }
+        return sb.toString();
+    }
+
+    static String reverseLines(String s) {
+        String[] l = s.replace("\r\n", "\n").split("\n", -1);
+        StringBuilder sb = new StringBuilder();
+        for (int i = l.length - 1; i >= 0; i--) { sb.append(l[i]); if (i > 0) sb.append('\n'); }
+        return sb.toString();
+    }
+
+    static String titleCase(String s) {
+        StringBuilder sb = new StringBuilder();
+        boolean up = true;
+        for (char c : s.toLowerCase(Locale.getDefault()).toCharArray()) {
+            if (Character.isLetter(c)) { sb.append(up ? Character.toUpperCase(c) : c); up = false; }
+            else { sb.append(c); up = !(Character.isDigit(c) || c == '\''); }
+        }
+        return sb.toString();
+    }
+
+    private void extract(String what, String regex) {
+        if (txt().isEmpty()) { status.setText("There is no text yet. Type or press Paste."); return; }
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile(regex).matcher(txt());
+        LinkedHashSet<String> found = new LinkedHashSet<String>();
+        while (m.find()) found.add(m.group());
+        if (found.isEmpty()) { status.setText("No " + what.toLowerCase(Locale.getDefault()) + " found."); return; }
+        StringBuilder sb = new StringBuilder();
+        for (String f : found) { if (sb.length() > 0) sb.append('\n'); sb.append(f); }
+        undoText = txt();
+        input.setText(sb.toString());
+        status.setText(found.size() + " " + what.toLowerCase(Locale.getDefault()) + " found. The text now shows only them. Undo brings your text back.");
+    }
+
+    private void topWords() {
+        String s = txt().toLowerCase(Locale.getDefault());
+        if (s.trim().isEmpty()) { status.setText("There is no text yet."); return; }
+        java.util.HashMap<String, Integer> map = new java.util.HashMap<String, Integer>();
+        java.util.HashSet<String> stop = new java.util.HashSet<String>(java.util.Arrays.asList(
+                "the","a","an","and","or","of","to","in","on","at","is","are","was","were","be","it","this","that","for","with","as","by","from","i","you","he","she","we","they","not","but","if","so","do","has","have","had","will","can","its","his","her","our","their","my","your","me","us","them","no","yes","than","then","there","which","who","what","when","where","how","all","any","been","also","into","about"));
+        for (String w : s.split("[^\\p{L}\\p{N}']+")) {
+            if (w.length() < 3 || stop.contains(w)) continue;
+            Integer c = map.get(w);
+            map.put(w, c == null ? 1 : c + 1);
+        }
+        List<java.util.Map.Entry<String, Integer>> l = new ArrayList<java.util.Map.Entry<String, Integer>>(map.entrySet());
+        Collections.sort(l, new java.util.Comparator<java.util.Map.Entry<String, Integer>>() {
+            public int compare(java.util.Map.Entry<String, Integer> a, java.util.Map.Entry<String, Integer> b) { return b.getValue() - a.getValue(); }
+        });
+        if (l.isEmpty()) { status.setText("No words to count."); return; }
+        StringBuilder sb = new StringBuilder("Most used words: ");
+        for (int i = 0; i < Math.min(10, l.size()); i++) {
+            if (i > 0) sb.append(", ");
+            sb.append(l.get(i).getKey()).append(" ").append(l.get(i).getValue());
+        }
+        status.setText(sb.toString() + ".");
     }
 
     private String txt() { return input.getText().toString(); }

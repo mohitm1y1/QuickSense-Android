@@ -143,6 +143,10 @@ public class ReaderActivity extends Activity {
         final String path = curPath;
         final String type = getIntent().getStringExtra(EXTRA_TYPE);
         final File file = new File(path);
+        if (path != null) getSharedPreferences("last_open", MODE_PRIVATE).edit().putBoolean("open", true)
+                .putString("path", path).putString("name", bookName == null ? "" : bookName)
+                .putString("type", type == null ? "" : type)
+                .putString("key", getIntent().getStringExtra("key") == null ? "" : getIntent().getStringExtra("key")).apply();
         docKey = "";
         // Document view the first time a book is opened; after that the last choice for this book.
         // The book key (content hash) is worked out on the worker thread, then the saved view is applied.
@@ -1550,6 +1554,7 @@ public class ReaderActivity extends Activity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        if (isFinishing()) getSharedPreferences("last_open", MODE_PRIVATE).edit().putBoolean("open", false).apply();
         sleepOn = false;
         sleepHandler.removeCallbacksAndMessages(null);
         token++;
