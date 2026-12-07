@@ -89,6 +89,12 @@ public class PdfToolActivity extends Activity {
         } else if (tool.equals("rearrange")) {
             title = "Rearrange pages";
             intro = "Change the order of the pages in a PDF. Choose the file, then use the Move up and Move down buttons on each page. No dragging is needed.";
+        } else if (tool.equals("rotate")) {
+            title = "Rotate pages";
+            intro = "Turn pages of a PDF. Choose the file, type the pages to turn like 1-3,5 or leave the box empty for all pages, then press a rotate button.";
+        } else if (tool.equals("delete")) {
+            title = "Delete pages";
+            intro = "Make a new PDF without some pages. Choose the file, type the pages to remove like 2,4-6, then press Delete pages.";
         } else if (tool.equals("compress")) {
             title = "Compress and clean";
             intro = "Make a smaller copy of a PDF by shrinking its pictures and removing author and creation details. Compression does not always make a file smaller. Large PDFs take time.";
@@ -424,6 +430,41 @@ public class PdfToolActivity extends Activity {
                 public void onClick(View v) { start(); }
             });
             focusMoved();
+        } else if (tool.equals("rotate")) {
+            optBox.addView(Ui.text(this, "Pages to turn, empty for all", 18, true));
+            pagesField = new EditText(this);
+            pagesField.setHint("For example 1-3,5, or empty for all");
+            pagesField.setContentDescription("Pages to turn. Empty means all pages. For example 1-3,5");
+            pagesField.setInputType(InputType.TYPE_CLASS_TEXT);
+            pagesField.setSingleLine(true);
+            optBox.addView(pagesField);
+            final int[] degs = {90, 180, 270};
+            String[] names = {"Rotate right", "Rotate upside down", "Rotate left"};
+            for (int di = 0; di < 3; di++) {
+                final int dg = degs[di];
+                Button rb = Ui.bigButton(this, names[di], names[di], 0xFF2E7D32);
+                optBox.addView(rb);
+                rb.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) { compressLevel = dg; start(); }
+                });
+            }
+            focusMoved();
+        } else if (tool.equals("delete")) {
+            optBox.addView(Ui.text(this, "Pages to remove", 18, true));
+            pagesField = new EditText(this);
+            pagesField.setHint("For example 2,4-6");
+            pagesField.setContentDescription("Pages to remove. For example 2,4-6");
+            pagesField.setInputType(InputType.TYPE_CLASS_TEXT);
+            pagesField.setSingleLine(true);
+            optBox.addView(pagesField);
+            Button dgo = Ui.bigButton(this, "Delete pages", "Delete pages", 0xFFC62828);
+            optBox.addView(dgo);
+            dgo.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) { start(); }
+            });
+            focusMoved();
         } else if (tool.equals("compress")) {
             Button a = Ui.bigButton(this, "Compress, balanced", "Compress, balanced. Good picture quality", 0xFF2E7D32);
             Button s = Ui.bigButton(this, "Compress, smallest", "Compress, smallest. Lower picture quality", 0xFFF4511E);
@@ -567,6 +608,7 @@ public class PdfToolActivity extends Activity {
         final String t = tool;
         final int level = compressLevel;
         if (t.equals("combine") && files.size() < 2) { status.setText("Choose at least two PDFs to combine."); return; }
+        if (t.equals("delete") && pagesSpec.trim().isEmpty()) { status.setText("Type the pages to remove first, like 2,4-6."); return; }
         if (t.equals("separate") && pagesSpec.trim().isEmpty()) { status.setText("Type the pages you want first, like 1-3,5."); return; }
         outBox.removeAllViews();
         made = null;
@@ -595,6 +637,14 @@ public class PdfToolActivity extends Activity {
                         base = b0 + " pages";
                         out = new File(dir, "work.pdf");
                         err = doPages(files.get(0).f, pw, null, pagesSpec, out);
+                    } else if (t.equals("rotate")) {
+                        base = b0 + " rotated";
+                        out = new File(dir, "work.pdf");
+                        err = doRotate(files.get(0).f, pw, pagesSpec, level, out);
+                    } else if (t.equals("delete")) {
+                        base = b0 + " edited";
+                        out = new File(dir, "work.pdf");
+                        err = doDelete(files.get(0).f, pw, pagesSpec, out);
                     } else if (t.equals("rearrange")) {
                         base = b0 + " rearranged";
                         out = new File(dir, "work.pdf");
@@ -679,6 +729,44 @@ public class PdfToolActivity extends Activity {
             return null;
         } finally {
             dest.close();
+            d.close();
+        }
+    }
+
+    private String doRotate(File src, String pw, String spec, int deg, File out) throws Exception {
+        PDDocument d = PDDocument.load(src, pw);
+        try {
+            int n = d.getNumberOfPages();
+            List<Integer> pages = new ArrayList<Integer>();
+            if (spec == null || spec.trim().isEmpty()) {
+                for (int i = 0; i < n; i++) pages.add(i);
+            } else {
+                pages = parsePages(spec, n);
+                if (pages == null) return "The pages are not valid. This PDF has " + n + " pages. Use numbers and ranges like 1-3,5.";
+            }
+            for (int p : pages) {
+                PDPage pg = d.getPage(p);
+                pg.setRotation((pg.getRotation() + deg) % 360);
+            }
+            d.save(out);
+            return null;
+        } finally {
+            d.close();
+        }
+    }
+
+    private String doDelete(File src, String pw, String spec, File out) throws Exception {
+        PDDocument d = PDDocument.load(src, pw);
+        try {
+            int n = d.getNumberOfPages();
+            List<Integer> rm = parsePages(spec, n);
+            if (rm == null) return "The pages are not valid. This PDF has " + n + " pages. Use numbers and ranges like 2,4-6.";
+            if (rm.size() >= n) return "That would remove every page. Keep at least one page.";
+            java.util.TreeSet<Integer> set = new java.util.TreeSet<Integer>(rm);
+            for (int p : set.descendingSet()) d.removePage(p);
+            d.save(out);
+            return null;
+        } finally {
             d.close();
         }
     }

@@ -916,7 +916,7 @@ public class ReaderActivity extends Activity {
                     @Override
                     public void onClick(DialogInterface d, int which) { acts.get(which).run(); }
                 })
-                .setNegativeButton("Close", null)
+                .setNegativeButton("Cancel", null)
                 .show();
     }
 
@@ -1034,7 +1034,7 @@ public class ReaderActivity extends Activity {
                         ScrollView sv = new ScrollView(ReaderActivity.this);
                         sv.addView(tv);
                         new AlertDialog.Builder(ReaderActivity.this).setTitle("Document information").setView(sv)
-                                .setPositiveButton("Close", null).show();
+                                .setPositiveButton("OK", null).setNegativeButton("Cancel", null).show();
                     }
                 });
             }
@@ -1246,7 +1246,7 @@ public class ReaderActivity extends Activity {
                     @Override
                     public void onClick(DialogInterface d, int which) { goToPage(pages.get(which), true); }
                 })
-                .setNegativeButton("Close", null)
+                .setNegativeButton("Cancel", null)
                 .show();
     }
 
@@ -1265,7 +1265,10 @@ public class ReaderActivity extends Activity {
             }
         });
         java.io.File custom = AppSettings.customSound(this);
-        if (custom.exists() && custom.length() > 0) flipSound = soundPool.load(custom.getAbsolutePath(), 1);
+        int choice = AppSettings.pageSoundChoice(this);
+        int rid = choice < 7 ? getResources().getIdentifier("page" + choice, "raw", getPackageName()) : 0;
+        if (rid != 0) flipSound = soundPool.load(this, rid, 1);
+        else if (custom.exists() && custom.length() > 0) flipSound = soundPool.load(custom.getAbsolutePath(), 1);
         else flipSound = soundPool.load(this, R.raw.page_flip, 1);
     }
 
@@ -1371,7 +1374,7 @@ public class ReaderActivity extends Activity {
                     @Override
                     public void onClick(DialogInterface dlg, int w) { cancelSleep(); }
                 })
-                .setNegativeButton("Close", null).show();
+                .setNegativeButton("Cancel", null).show();
     }
 
     private void startSleep(int minutes) {

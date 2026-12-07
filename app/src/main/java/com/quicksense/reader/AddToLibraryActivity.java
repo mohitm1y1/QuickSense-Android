@@ -70,6 +70,7 @@ public class AddToLibraryActivity extends Activity {
         root.addView(status);
 
         setContentView(root);
+        Ui.attachBar(this);
 
         add.setOnClickListener(new View.OnClickListener() {
             @Override

@@ -64,6 +64,7 @@ public class LibraryActivity extends Activity {
         root.addView(sv, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT));
         setContentView(root);
+        Ui.attachBar(this);
     }
 
     @Override

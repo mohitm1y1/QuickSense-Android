@@ -64,6 +64,10 @@ public final class AppSettings {
     public static boolean pageSound(Context c) { return sp(c).getBoolean("page_sound", true); }
     public static void setPageSound(Context c, boolean v) { sp(c).edit().putBoolean("page_sound", v).apply(); }
 
+    /** 1 to 6 are the bundled sounds, 7 is the original page sound (or the user's own sound). */
+    public static int pageSoundChoice(Context c) { return sp(c).getInt("page_sound_choice", 7); }
+    public static void setPageSoundChoice(Context c, int v) { sp(c).edit().putInt("page_sound_choice", v).apply(); }
+
     public static boolean autoOcr(Context c) { return sp(c).getBoolean("auto_ocr", true); }
     public static void setAutoOcr(Context c, boolean v) { sp(c).edit().putBoolean("auto_ocr", v).apply(); }
 

@@ -134,7 +134,7 @@ public class NotesActivity extends Activity {
                     android.widget.Toast.makeText(NotesActivity.this, "Note copied", android.widget.Toast.LENGTH_SHORT).show();
                 } else confirmDelete(n);
             }
-        }).setNegativeButton("Close", null).show();
+        }).setNegativeButton("Cancel", null).show();
     }
 
     private void confirmDelete(final NotepadStore.Note n) {

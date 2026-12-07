@@ -13,6 +13,7 @@
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>
     <uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove" />
@@ -200,6 +201,11 @@
                 <data android:mimeType="image/*" />
             </intent-filter>
         </activity>
+        <activity android:name=".PageSoundActivity" android:exported="false" android:label="Choose page sound" />
+        <activity android:name=".CategoryActivity" android:exported="false"/>
+        <activity android:name=".QrActivity" android:exported="false" android:label="QR Codes" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".UpdateActivity" android:exported="false" android:label="Updates" />
+        <activity android:name=".HelpActivity" android:exported="false" android:label="Help" />
         <activity android:name=".TextToolsActivity" android:exported="false" android:label="Text Tools" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".TextReaderActivity" android:exported="false" android:label="Text Reader" />
         <activity android:name=".DocumentAnalyzerActivity" android:exported="false" android:label="Document Analyzer" />
@@ -216,6 +222,8 @@
         <activity android:name=".ScannerActivity" android:exported="false" android:label="Scanner" android:screenOrientation="portrait" />
         <activity android:name=".ColorActivity" android:exported="false" android:label="Color Identifier" android:screenOrientation="portrait" />
         <activity android:name=".RecorderActivity" android:exported="false" android:label="Voice Recorder" />
+        <activity android:name=".RecordScreenActivity" android:exported="false" android:label="Recording" android:launchMode="singleTop" />
+        <activity android:name=".RecorderSettingsActivity" android:exported="false" android:label="Recorder settings" />
         <activity android:name=".RemindersActivity" android:exported="false" android:label="Reminders" />
         <activity android:name=".MyPlayerActivity" android:exported="false" android:label="My Player" />
         <activity android:name=".MediaBrowseActivity" android:exported="false" android:label="My Player" />

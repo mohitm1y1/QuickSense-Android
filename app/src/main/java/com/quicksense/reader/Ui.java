@@ -34,7 +34,7 @@ final class Ui {
     }
 
     /** Vertical page in a scroll view, with a coloured banner at the top. Returns the content column. */
-    static android.widget.LinearLayout page(android.app.Activity a, String title, String subtitle) {
+    static android.widget.LinearLayout page(android.app.Activity a, String title, String subtitle, boolean bar, boolean help) {
         float d = a.getResources().getDisplayMetrics().density;
         android.widget.ScrollView sv = new android.widget.ScrollView(a);
         android.widget.LinearLayout col = new android.widget.LinearLayout(a);
@@ -64,7 +64,62 @@ final class Ui {
         body.setPadding(pad, pad, pad, pad);
         col.addView(body);
         sv.addView(col);
-        a.setContentView(sv);
+        android.widget.LinearLayout root = new android.widget.LinearLayout(a);
+        root.setOrientation(android.widget.LinearLayout.VERTICAL);
+        root.addView(sv, new android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        if (bar) root.addView(bar(a, help));
+        a.setContentView(root);
         return body;
+    }
+
+    /** A fixed row at the bottom with Back, then Help as the very last item. */
+    static android.widget.LinearLayout bar(final android.app.Activity a, boolean help) {
+        float d = a.getResources().getDisplayMetrics().density;
+        android.widget.LinearLayout row = new android.widget.LinearLayout(a);
+        row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        row.setPadding(Math.round(12 * d), Math.round(4 * d), Math.round(12 * d), Math.round(8 * d));
+        android.widget.Button back = Ui.bigButton(a, "Back", "Back", 0xFF455A64);
+        back.setMinHeight(Math.round(60 * d));
+        back.setTextSize(20);
+        android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        lp.setMargins(Math.round(4 * d), 0, Math.round(4 * d), 0);
+        back.setLayoutParams(lp);
+        back.setOnClickListener(new android.view.View.OnClickListener() { @Override public void onClick(android.view.View v) { a.finish(); } });
+        row.addView(back);
+        if (help) {
+            android.widget.Button h = Ui.bigButton(a, "Help", "Help", 0xFF6A1B9A);
+            h.setMinHeight(Math.round(60 * d));
+            h.setTextSize(20);
+            android.widget.LinearLayout.LayoutParams lp2 = new android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            lp2.setMargins(Math.round(4 * d), 0, Math.round(4 * d), 0);
+            h.setLayoutParams(lp2);
+            h.setOnClickListener(new android.view.View.OnClickListener() {
+                @Override public void onClick(android.view.View v) {
+                    android.content.Intent i = new android.content.Intent(a, HelpActivity.class);
+                    i.putExtra("key", a.getClass().getSimpleName());
+                    a.startActivity(i);
+                }
+            });
+            row.addView(h);
+        }
+        return row;
+    }
+
+    static android.widget.LinearLayout page(android.app.Activity a, String title, String subtitle) {
+        return page(a, title, subtitle, true, true);
+    }
+
+    /** Adds the Back and Help bar under a screen that was built without Ui.page. */
+    static void attachBar(android.app.Activity a) {
+        android.view.ViewGroup c = a.findViewById(android.R.id.content);
+        if (c == null || c.getChildCount() == 0) return;
+        android.view.View root = c.getChildAt(0);
+        c.removeView(root);
+        android.widget.LinearLayout w = new android.widget.LinearLayout(a);
+        w.setOrientation(android.widget.LinearLayout.VERTICAL);
+        w.addView(root, new android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        w.addView(bar(a, true));
+        c.addView(w);
     }
 }

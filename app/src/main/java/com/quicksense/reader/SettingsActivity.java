@@ -124,8 +124,23 @@ public class SettingsActivity extends Activity {
             @Override
             public void onCheckedChanged(CompoundButton c, boolean on) { AppSettings.setPageSound(SettingsActivity.this, on); }
         }));
+        body.addView(sw("Check for updates when QuickSense opens", UpdateActivity.enabled(this), new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton c, boolean on) {
+                UpdateActivity.setEnabled(SettingsActivity.this, on);
+                status.setText(on ? "Update checks are on. QuickSense asks GitHub for the latest version when it opens, once a day at most. No data from your phone is sent." : "Update checks are off.");
+            }
+        }));
+        body.addView(btn("Check for updates now", 0xFF6A1B9A, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { startActivity(new Intent(SettingsActivity.this, UpdateActivity.class)); }
+        }));
         soundText = Ui.text(this, "", 16, true);
         body.addView(soundText);
+        body.addView(btn("Choose page sound", 0xFF00897B, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { startActivity(new Intent(SettingsActivity.this, PageSoundActivity.class)); }
+        }));
         body.addView(btn("Choose my own page sound", 0xFF00897B, new View.OnClickListener() {
             @Override
             public void onClick(View v) {

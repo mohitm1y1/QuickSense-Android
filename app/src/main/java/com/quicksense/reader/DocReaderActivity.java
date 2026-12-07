@@ -28,6 +28,7 @@ public class DocReaderActivity extends Activity {
         super.onCreate(savedInstanceState);
         PDFBoxResourceLoader.init(getApplicationContext());
         setContentView(R.layout.activity_docreader);
+        Ui.attachBar(this);
         statusText = findViewById(R.id.statusText);
         Button openButton = findViewById(R.id.openButton);
         openButton.setOnClickListener(new View.OnClickListener() {

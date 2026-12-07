@@ -18,6 +18,8 @@ public class PdfToolsActivity extends Activity {
                 + "Your original files are never changed. Every result is a new copy. Works without internet. Large PDFs take time.");
         add(body, "Combine PDFs", "combine", 0xFF1E88E5);
         add(body, "Separate pages", "separate", 0xFF00897B);
+        add(body, "Rotate pages", "rotate", 0xFF3949AB);
+        add(body, "Delete pages", "delete", 0xFFC62828);
         add(body, "Rearrange pages", "rearrange", 0xFF8E24AA);
         add(body, "Compress and clean", "compress", 0xFFF4511E);
         add(body, "Export text and details", "export", 0xFF546E7A);

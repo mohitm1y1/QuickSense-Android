@@ -61,7 +61,7 @@ public class RecordService extends Service {
     }
 
     private Notification build(String text) {
-        Intent open = new Intent(this, RecorderActivity.class);
+        Intent open = new Intent(this, RecordScreenActivity.class).putExtra("draft", draftId);
         open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         int fl = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
         PendingIntent pi = PendingIntent.getActivity(this, 0, open, fl);
@@ -92,12 +92,14 @@ public class RecordService extends Service {
         File dir = new File(Draft.root(this), id == null ? "" : id);
         draft = Draft.load(dir);
         if (draft == null) { lastEvent = "The draft could not be found."; stopSelf(); return START_NOT_STICKY; }
-        boolean internal = "internal".equals(draft.mode);
+        boolean internal = "internal".equals(draft.mode) || "dual".equals(draft.mode);
+        boolean dual = "dual".equals(draft.mode);
         channel();
         Notification n = build("Starting");
         try {
             if (Build.VERSION.SDK_INT >= 29) {
-                int type = internal ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION : ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
+                int type = dual ? (ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION | ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+                        : internal ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION : ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
                 startForeground(NID, n, type);
             } else startForeground(NID, n);
         } catch (Exception e) {
@@ -139,6 +141,7 @@ public class RecordService extends Service {
 
     private void record(File seg) {
         AudioRecord ar = null;
+        AudioRecord mic2 = null;
         RandomAccessFile out = null;
         long written = 0;
         String endStatus = "paused";
@@ -147,11 +150,15 @@ public class RecordService extends Service {
             AudioFormat af = new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(draft.rate).setChannelMask(chCfg).build();
             int min = AudioRecord.getMinBufferSize(draft.rate, chCfg, AudioFormat.ENCODING_PCM_16BIT);
             int size = Math.max(min * 2, 16384);
-            if ("internal".equals(draft.mode)) {
+            if ("internal".equals(draft.mode) || "dual".equals(draft.mode)) {
                 AudioPlaybackCaptureConfiguration cfg = new AudioPlaybackCaptureConfiguration.Builder(projection)
                         .addMatchingUsage(AudioAttributes.USAGE_MEDIA).addMatchingUsage(AudioAttributes.USAGE_GAME)
                         .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN).build();
                 ar = new AudioRecord.Builder().setAudioFormat(af).setBufferSizeInBytes(size).setAudioPlaybackCaptureConfig(cfg).build();
+                if ("dual".equals(draft.mode)) {
+                    mic2 = new AudioRecord.Builder().setAudioSource(MediaRecorder.AudioSource.MIC).setAudioFormat(af).setBufferSizeInBytes(size).build();
+                    if (mic2.getState() != AudioRecord.STATE_INITIALIZED) throw new IllegalStateException("mic not ready");
+                }
             } else {
                 ar = new AudioRecord.Builder().setAudioSource(MediaRecorder.AudioSource.MIC).setAudioFormat(af).setBufferSizeInBytes(size).build();
             }
@@ -161,10 +168,26 @@ public class RecordService extends Service {
             WavUtil.writeHeader(out, draft.rate, draft.channels, 0);
             out.seek(WavUtil.HEADER);
             ar.startRecording();
+            if (mic2 != null) mic2.startRecording();
             byte[] buf = new byte[size];
+            byte[] buf2 = new byte[size];
             long lastFlush = SystemClock.uptimeMillis();
             while (!stopFlag) {
-                int n = ar.read(buf, 0, buf.length);
+                int n;
+                if (mic2 != null) {
+                    // Dual audio: the microphone sets the pace; the phone's own sound is added when it is available.
+                    n = mic2.read(buf, 0, buf.length);
+                    if (n > 0) {
+                        int m = ar.read(buf2, 0, n, AudioRecord.READ_NON_BLOCKING);
+                        for (int q = 0; q + 1 < Math.min(n, Math.max(m, 0)); q += 2) {
+                            int a1 = (short) ((buf[q] & 0xFF) | (buf[q + 1] << 8));
+                            int b1 = (short) ((buf2[q] & 0xFF) | (buf2[q + 1] << 8));
+                            int s1 = Math.max(-32768, Math.min(32767, a1 + b1));
+                            buf[q] = (byte) (s1 & 0xFF);
+                            buf[q + 1] = (byte) ((s1 >> 8) & 0xFF);
+                        }
+                    }
+                } else n = ar.read(buf, 0, buf.length);
                 if (n > 0) {
                     out.write(buf, 0, n);
                     written += n;
@@ -182,6 +205,7 @@ public class RecordService extends Service {
             endStatus = "interrupted";
             lastEvent = "Recording was interrupted. Finished parts are kept.";
         } finally {
+            try { if (mic2 != null) { try { mic2.stop(); } catch (Exception ignored) {} mic2.release(); } } catch (Exception ignored) {}
             try { if (ar != null) { try { ar.stop(); } catch (Exception ignored) {} ar.release(); } } catch (Exception ignored) {}
             try {
                 if (out != null) { WavUtil.writeHeader(out, draft.rate, draft.channels, written); out.close(); }

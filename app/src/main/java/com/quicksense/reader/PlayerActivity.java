@@ -406,7 +406,7 @@ public class PlayerActivity extends Activity implements SurfaceHolder.Callback {
         new AlertDialog.Builder(this).setTitle("More Options").setItems(new String[] {"Share", "Delete"}, new DialogInterface.OnClickListener() {
             @Override
             public void onClick(DialogInterface d, int w) { if (w == 0) share(); else confirmDelete(); }
-        }).setNegativeButton("Close", null).show();
+        }).setNegativeButton("Cancel", null).show();
     }
 
     private void share() {

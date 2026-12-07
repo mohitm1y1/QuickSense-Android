@@ -102,7 +102,7 @@ public class NotepadActivity extends Activity {
                 } else if (which == 1) askName("Rename category", c.name, c.id);
                 else confirmDelete(c);
             }
-        }).setNegativeButton("Close", null).show();
+        }).setNegativeButton("Cancel", null).show();
     }
 
     private void askName(String title, String current, final String id) {
