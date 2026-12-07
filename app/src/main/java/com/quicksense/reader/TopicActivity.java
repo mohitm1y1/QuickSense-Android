@@ -59,7 +59,7 @@ public class TopicActivity extends Activity {
         lang = getIntent().getStringExtra("lang");
         title = getIntent().getStringExtra("title");
         if (lang == null || title == null) { finish(); return; }
-        LinearLayout body = Ui.page(this, "Topic Reader", "Read the topic one page at a time. Swipe two fingers left or right, or use Previous Page and Next Page, to change page. Read aloud turns pages by itself. Jump to page, Speed and Sleep timer work as in the Document Reader. Export saves the full topic as a text file.");
+        LinearLayout body = Ui.page(this, "Topic Reader", "Read the topic one page at a time. Swipe two fingers left or right, or use Previous Page and Next Page, to change page. Listen opens a screen that reads aloud and turns pages by itself, with Speed, Sleep timer and Change voices. Jump to page jumps to a page. Export saves the full topic as a text file.");
         heading = Ui.text(this, title, 24, true);
         heading.setTypeface(null, android.graphics.Typeface.BOLD);
         heading.setAccessibilityHeading(true);
@@ -80,17 +80,14 @@ public class TopicActivity extends Activity {
         prev = Ui.bigButton(this, "Previous Page", "Previous Page", 0xFF1E88E5);
         next = Ui.bigButton(this, "Next Page", "Next Page", 0xFF1E88E5);
         export = Ui.bigButton(this, "Export full topic", "Export the full topic as a text file", 0xFF8E24AA);
-        read = Ui.bigButton(this, "Read aloud", "Read aloud", 0xFFF4511E);
+        read = Ui.bigButton(this, "Listen", "Listen", 0xFFF4511E);
         Button jump = Ui.bigButton(this, "Jump to page", "Jump to page", 0xFF1E88E5);
-        Button speed = Ui.bigButton(this, "Speed", "Speed", 0xFF6D4C41);
-        Button sleep = Ui.bigButton(this, "Sleep timer", "Sleep timer", 0xFF3949AB);
         body.addView(prev);
         body.addView(next);
         body.addView(read);
         body.addView(jump);
-        body.addView(speed);
-        body.addView(sleep);
         body.addView(export);
+        ttsSig = AppSettings.ttsSignature(this);
         tts = AppSettings.newTts(this, new TextToSpeech.OnInitListener() {
             @Override
             public void onInit(int st) {
@@ -107,25 +104,11 @@ public class TopicActivity extends Activity {
         });
         read.setOnClickListener(new View.OnClickListener() {
             @Override
-            public void onClick(View v) { if (reading) { stopReading(); say("Reading stopped."); } else startReading(); }
+            public void onClick(View v) { openListen(); }
         });
         jump.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) { showJump(); }
-        });
-        speed.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) { showSpeed(); }
-        });
-        sleep.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                if (sleepOn) showSleepStatus();
-                else SleepDialog.show(TopicActivity.this, new SleepDialog.OnChosen() {
-                    @Override public void minutes(int m) { startSleep(m); }
-                }, new Runnable() { public void run() { say("The minimum is 1 minute."); } },
-                   new Runnable() { public void run() { say("The maximum is 30 minutes."); } });
-            }
         });
         status = Ui.text(this, "", 18, true);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -176,21 +159,147 @@ public class TopicActivity extends Activity {
         }).start();
     }
 
-    private void say(String m) { status.setText(m); }
+    private ListenUi listen;
+    private boolean listenOn;
+    private View mainView;
+    private int resumeChunk = -1, resumePage = -1;
+    private String ttsSig = "";
+
+    private void say(String m) {
+        status.setText(m);
+        if (listenOn && listen != null) listen.status.setText(m);
+    }
+
+    private void refreshListen() {
+        if (!listenOn || listen == null || pages == null) return;
+        listen.setPages(page, pages.size());
+        listen.setPlaying(reading);
+        listen.setSpeedLabel(this);
+    }
+
+    private void openListen() {
+        if (pages == null || pages.isEmpty()) { say("The topic is still loading."); return; }
+        mainView = findViewById(android.R.id.content) == null ? null : ((android.view.ViewGroup) findViewById(android.R.id.content)).getChildAt(0);
+        listenOn = true;
+        listen = new ListenUi(this, "Listen reads this topic aloud and turns the pages by itself. Play and Pause control it. "
+                + "Previous page and Next page change page. Sleep timer, Speed and Change voices are above. Press Back to return to the page.", new ListenUi.Host() {
+            @Override
+            public void onPlayPause() {
+                if (reading) { resumeChunk = chunkIx; resumePage = page; stopReading(); say("Paused"); }
+                else { startReading(); say("Playing"); }
+                refreshListen();
+            }
+            @Override public void onPrev() { turn(-1); }
+            @Override public void onNext() { turn(1); }
+            @Override
+            public void onSleep() {
+                if (sleepOn) showSleepStatus();
+                else SleepDialog.show(TopicActivity.this, new SleepDialog.OnChosen() {
+                    @Override public void minutes(int m) { startSleep(m); }
+                }, new Runnable() { public void run() { say("The minimum is 1 minute."); } },
+                   new Runnable() { public void run() { say("The maximum is 30 minutes."); } });
+            }
+            @Override
+            public void onSpeed() {
+                ListenUi.pickSpeed(TopicActivity.this, new Runnable() {
+                    @Override
+                    public void run() {
+                        boolean was = reading;
+                        if (was) { resumeChunk = chunkIx; resumePage = page; }
+                        stopReading();
+                        rebuildTts();
+                        listen.setSpeedLabel(TopicActivity.this);
+                        say("Speed " + ListenUi.speedName(AppSettings.rate(TopicActivity.this)));
+                        if (was) restartWhenReady(0);
+                    }
+                });
+            }
+            @Override public void onVoices() { startActivity(new Intent(TopicActivity.this, VoiceActivity.class)); }
+        });
+        setContentView(listen.view);
+        refreshListen();
+        startReading();
+    }
+
+    private void closeListen() {
+        listenOn = false;
+        stopReading();
+        resumeChunk = -1;
+        if (mainView != null) setContentView(mainView);
+        say("Page " + (page + 1) + " of " + pages.size());
+    }
+
+    private void turn(int d) {
+        int n = page + d;
+        if (pages == null || n < 0 || n >= pages.size()) return;
+        boolean was = reading;
+        resumeChunk = -1;
+        stopReading();
+        show(n);
+        if (was) startReading();
+    }
+
+    private void restartWhenReady(final int tries) {
+        h.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (!listenOn || reading) return;
+                if (ttsReady) startReading(); else if (tries < 10) restartWhenReady(tries + 1);
+            }
+        }, 500);
+    }
+
+    private void rebuildTts() {
+        if (tts != null) tts.shutdown();
+        ttsReady = false;
+        tts = AppSettings.newTts(this, new TextToSpeech.OnInitListener() {
+            @Override
+            public void onInit(int st) {
+                ttsReady = st == TextToSpeech.SUCCESS;
+                if (ttsReady) tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                    @Override public void onStart(String id) {}
+                    @Override public void onError(String id) {}
+                    @Override
+                    public void onDone(final String id) {
+                        h.post(new Runnable() { @Override public void run() { chunkDone(id); } });
+                    }
+                });
+            }
+        });
+        ttsSig = AppSettings.ttsSignature(this);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (tts != null && !ttsSig.isEmpty() && !ttsSig.equals(AppSettings.ttsSignature(this))) {
+            boolean was = reading;
+            if (was) { resumeChunk = chunkIx; resumePage = page; }
+            stopReading();
+            rebuildTts();
+            if (was) restartWhenReady(0);
+        }
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (listenOn) { closeListen(); return; }
+        super.onBackPressed();
+    }
 
     // ---- read aloud
     private void startReading() {
         if (pages == null || pages.isEmpty()) { say("The topic is still loading."); return; }
         if (!ttsReady) { say("Speech is not ready yet."); return; }
         reading = true;
-        read.setText("Stop reading");
-        read.setContentDescription("Stop reading");
         speakPage();
     }
 
     private void speakPage() {
         chunks = TextTools.splitLong(pages.get(page), 3000);
-        chunkIx = 0;
+        chunkIx = (resumePage == page && resumeChunk > 0 && resumeChunk < chunks.size()) ? resumeChunk : 0;
+        resumeChunk = -1; resumePage = -1;
+        refreshListen();
         readToken++;
         speakChunk();
     }
@@ -209,6 +318,7 @@ public class TopicActivity extends Activity {
         if (page + 1 >= pages.size()) {
             stopReading();
             if (sleepOn) sleepFinished("End of the topic. Sleep timer stopped."); else say("End of the topic.");
+            refreshListen();
             return;
         }
         show(page + 1);
@@ -219,7 +329,7 @@ public class TopicActivity extends Activity {
         reading = false;
         readToken++;
         if (tts != null) tts.stop();
-        if (read != null) { read.setText("Read aloud"); read.setContentDescription("Read aloud"); }
+        refreshListen();
     }
 
     // ---- jump
@@ -377,6 +487,7 @@ public class TopicActivity extends Activity {
         pageStatus.setText("Page " + (p + 1) + " of " + pages.size());
         prev.setEnabled(p > 0);
         next.setEnabled(p < pages.size() - 1);
+        refreshListen();
     }
 
     @Override

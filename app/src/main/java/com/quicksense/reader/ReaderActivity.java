@@ -96,6 +96,12 @@ public class ReaderActivity extends Activity {
     private TextToSpeech tts;
     private boolean ttsReady;
     private boolean speaking;
+    private Button prevB, nextB, pageB;
+    private ListenUi listen;
+    private boolean listenOn, listenPlaying;
+    private View readerRoot;
+    private List<String> readChunks = new ArrayList<String>();
+    private int readIx, resumeIx = -1, resumePage = -1;
     // sleep timer
     private final Handler sleepHandler = new Handler(Looper.getMainLooper());
     private boolean sleepOn;
@@ -124,6 +130,12 @@ public class ReaderActivity extends Activity {
         readButton = findViewById(R.id.readButton);
         Button prevButton = findViewById(R.id.prevButton);
         Button nextButton = findViewById(R.id.nextButton);
+        prevB = prevButton; nextB = nextButton;
+        pageB = findViewById(R.id.pageButton);
+        pageB.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { showJumpDialog(); }
+        });
         Button jumpButton = findViewById(R.id.jumpButton);
         Button ocrButton = findViewById(R.id.ocrButton);
 
@@ -231,10 +243,10 @@ public class ReaderActivity extends Activity {
         });
         readButton.setOnClickListener(new View.OnClickListener() {
             @Override
-            public void onClick(View v) { toggleReading(); }
+            public void onClick(View v) { openListen(); }
         });
 
-        pageIndicator.setText("Opening " + bookName + " ...");
+        setTop("Opening " + bookName + " ...");
         worker.execute(new Runnable() {
             @Override
             public void run() {
@@ -267,7 +279,7 @@ public class ReaderActivity extends Activity {
                     runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
-                            pageIndicator.setText(big ? "Sorry, this document is too large for this phone to open."
+                            setTop(big ? "Sorry, this document is too large for this phone to open."
                                     : "Sorry, this document could not be opened. It may be damaged or password protected.");
                         }
                     });
@@ -311,7 +323,8 @@ public class ReaderActivity extends Activity {
         currentPage = page;
         final int myToken = ++token;
         if (sound) playFlip();
-        pageIndicator.setText("Loading page " + (page + 1) + " of " + pageCount + " ...");
+        setTop("Loading page " + (page + 1) + " of " + pageCount + " ...");
+        setPageButton();
         final DocumentHandle d = doc;
         final int width = Math.min(1400, getResources().getDisplayMetrics().widthPixels);
         worker.execute(new Runnable() {
@@ -367,11 +380,23 @@ public class ReaderActivity extends Activity {
         if (note == null || !note.startsWith("Scanned page, recognizing")) maybeAutoRead();
     }
 
+    private void setTop(CharSequence t) {
+        pageIndicator.setText(t);
+        pageIndicator.setVisibility(t == null || t.length() == 0 ? View.GONE : View.VISIBLE);
+    }
+
+    private void setPageButton() {
+        String t = "Page " + (currentPage + 1) + " of " + pageCount;
+        pageB.setText(t);
+        pageB.setContentDescription(t + ", jump to page");
+        prevB.setEnabled(currentPage > 0);
+        nextB.setEnabled(currentPage < pageCount - 1);
+        refreshListen();
+    }
+
     private void updateIndicator() {
-        StringBuilder indicator = new StringBuilder();
-        indicator.append("Page ").append(currentPage + 1).append(" of ").append(pageCount);
-        if (pageNote != null) indicator.append(". ").append(pageNote);
-        pageIndicator.setText(indicator.toString());
+        setTop(pageNote == null ? "" : pageNote);
+        setPageButton();
     }
 
     /** Shows the current page as Document view or Reader view. */
@@ -531,7 +556,10 @@ public class ReaderActivity extends Activity {
         super.onResume();
         resumed = true;
         refreshLibraryState();
+        boolean wasPlaying = listenOn && listenPlaying;
+        String sigBefore = ttsSig;
         refreshTts();
+        if (wasPlaying && !sigBefore.equals(ttsSig)) { resumeIx = readIx; resumePage = currentPage; restartWhenReady(0); }
         updateVolumeSession();
         updateVolumeReceiver();
     }
@@ -687,7 +715,12 @@ public class ReaderActivity extends Activity {
                 ttsReady = status == TextToSpeech.SUCCESS;
                 if (ttsReady) {
                     tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
-                        @Override public void onStart(String id) {}
+                        @Override
+                        public void onStart(String id) {
+                            if (id == null) return;
+                            if (id.endsWith("-last")) readIx = Math.max(0, readChunks.size() - 1);
+                            else try { readIx = Integer.parseInt(id.substring(id.lastIndexOf('-') + 1)); } catch (Exception ignored) {}
+                        }
                         @Override public void onError(String id) { finishedSpeaking(id); }
                         @Override public void onDone(String id) { finishedSpeaking(id); }
                     });
@@ -702,9 +735,7 @@ public class ReaderActivity extends Activity {
                 @Override
                 public void run() {
                     speaking = false;
-                    readButton.setText("Read aloud");
-                    readButton.setContentDescription("Read aloud");
-                    if (sleepOn) sleepAdvance();
+                    if (sleepOn || (listenOn && listenPlaying)) sleepAdvance();
                 }
             });
         }
@@ -758,21 +789,20 @@ public class ReaderActivity extends Activity {
             chunks.addAll(TextTools.splitLong(para.trim(), max));
         }
         speaking = true;
-        readButton.setText("Stop reading");
-        readButton.setContentDescription("Stop reading");
-        for (int i = 0; i < chunks.size(); i++) {
+        readChunks = chunks;
+        int startIx = (resumePage == currentPage && resumeIx > 0 && resumeIx < chunks.size()) ? resumeIx : 0;
+        resumeIx = -1; resumePage = -1;
+        readIx = startIx;
+        refreshListen();
+        for (int i = startIx; i < chunks.size(); i++) {
             String id = i == chunks.size() - 1 ? "page-last" : "page-" + i;
-            tts.speak(chunks.get(i), i == 0 ? TextToSpeech.QUEUE_FLUSH : TextToSpeech.QUEUE_ADD, null, id);
+            tts.speak(chunks.get(i), i == startIx ? TextToSpeech.QUEUE_FLUSH : TextToSpeech.QUEUE_ADD, null, id);
         }
     }
 
     private void stopSpeaking() {
         if (tts != null && speaking) tts.stop();
         speaking = false;
-        if (readButton != null) {
-            readButton.setText("Read aloud");
-            readButton.setContentDescription("Read aloud");
-        }
     }
 
     /** Rebuilds the speech engine when engine, voice, speed or pitch changed (for example in Change voice). */
@@ -868,12 +898,9 @@ public class ReaderActivity extends Activity {
         final boolean marked = bookmarks().contains(currentPage);
         final List<String> items = new ArrayList<String>();
         final List<Runnable> acts = new ArrayList<Runnable>();
-        add(items, acts, "Change voice", new Runnable() { public void run() { startActivity(new android.content.Intent(ReaderActivity.this, VoiceActivity.class)); } });
-        add(items, acts, "Speed, now " + AppSettings.percent(AppSettings.rate(this)), new Runnable() { public void run() { showSpeedDialog(); } });
         if (doc != null && doc.isPdf()) {
             add(items, acts, "Auto OCR for this document: " + (docAutoOcr() ? "on" : "off") + ". Press to switch", new Runnable() { public void run() { toggleDocOcr(); } });
         }
-        add(items, acts, sleepOn ? "Sleep timer, " + sleepLeftText() + " left" : "Sleep timer", new Runnable() { public void run() { if (sleepOn) showSleepStatus(); else showSleepSetup(); } });
         add(items, acts, "Search document", new Runnable() { public void run() { showSearchDialog(); } });
         if (!matches.isEmpty()) {
             add(items, acts, "Next match", new Runnable() { public void run() { stepMatch(1); } });
@@ -1357,11 +1384,13 @@ public class ReaderActivity extends Activity {
         sleepHandler.postDelayed(sleepEnd, minutes * 60000L);
         if (minutes > 1) sleepHandler.postDelayed(sleepOneMinute, (minutes - 1) * 60000L);
         announce("Sleep timer started for " + minutesText(minutes) + ". Reading aloud starts now and will stop when the time ends.");
+        if (listenOn) listenPlaying = true;
+        refreshListen();
         if (!speaking) {
             final int pg = currentPage;
             sleepHandler.postDelayed(new Runnable() {
                 @Override
-                public void run() { if (sleepOn && !speaking && currentPage == pg) toggleReading(); }
+                public void run() { if (sleepOn && !speaking && currentPage == pg) { toggleReading(); } }
             }, 2500);
         }
     }
@@ -1379,41 +1408,147 @@ public class ReaderActivity extends Activity {
         sleepHandler.removeCallbacks(sleepOneMinute);
         sleepOn = false;
         sleepContinue = false;
+        listenPlaying = false;
         stopSpeaking();
+        refreshListen();
         announce(msg);
     }
 
     /** The page has been read to the end while the sleep timer runs: turn to the next page. */
     private void sleepAdvance() {
-        if (!sleepOn) return;
-        if (SystemClock.uptimeMillis() >= sleepEndAt) { sleepFinished("Sleep timer ended. Reading stopped."); return; }
-        if (currentPage + 1 >= pageCount) { sleepFinished("End of the document. Sleep timer stopped."); return; }
+        if (!autoOn()) return;
+        if (sleepOn && SystemClock.uptimeMillis() >= sleepEndAt) { sleepFinished("Sleep timer ended. Reading stopped."); return; }
+        if (currentPage + 1 >= pageCount) {
+            if (sleepOn) sleepFinished("End of the document. Sleep timer stopped.");
+            else { listenPlaying = false; refreshListen(); announce("End of the document."); }
+            return;
+        }
         sleepContinue = true;
         goToPage(currentPage + 1, true);
     }
 
     /** After a page turn made by the sleep timer: start reading it, or skip a page with no text. */
     private void maybeAutoRead() {
-        if (!sleepOn || !sleepContinue) return;
+        if (!autoOn() || !sleepContinue) return;
         sleepContinue = false;
         final int pg = currentPage;
         if (readerText == null || readerText.trim().isEmpty()) {
-            if (++sleepSkips > 5) { sleepFinished("Several pages in a row have no text. Sleep timer stopped."); return; }
+            if (++sleepSkips > 5) { sleepFinished("Several pages in a row have no text. Reading stopped."); return; }
             sleepHandler.postDelayed(new Runnable() {
                 @Override
-                public void run() { if (sleepOn && currentPage == pg) sleepAdvance(); }
+                public void run() { if (autoOn() && currentPage == pg) sleepAdvance(); }
             }, 600);
             return;
         }
         sleepSkips = 0;
         sleepHandler.postDelayed(new Runnable() {
             @Override
-            public void run() { if (sleepOn && currentPage == pg && !speaking) toggleReading(); }
+            public void run() { if (autoOn() && currentPage == pg && !speaking) toggleReading(); }
         }, 1500);
     }
 
     private void announce(String message) {
-        root.announceForAccessibility(message);
+        View v = listenOn && listen != null ? listen.view : root;
+        if (listenOn && listen != null) listen.status.setText(message);
+        else v.announceForAccessibility(message);
+    }
+
+    private boolean autoOn() { return sleepOn || (listenOn && listenPlaying); }
+
+    // ------------------------------------------------------------ listen screen
+
+    private void refreshListen() {
+        if (!listenOn || listen == null) return;
+        listen.setPages(currentPage, Math.max(1, pageCount));
+        listen.setPlaying(listenPlaying);
+        listen.setSpeedLabel(this);
+    }
+
+    private void openListen() {
+        if (doc == null) { announce("The book is still opening."); return; }
+        if (listenOn) return;
+        readerRoot = root;
+        listenOn = true;
+        listenPlaying = true;
+        listen = new ListenUi(this, "Listen reads this document aloud and turns the pages by itself. Play and Pause control it. "
+                + "Previous page and Next page change page. Sleep timer, Speed and Change voices are above. Press Back to return to the page.", new ListenUi.Host() {
+            @Override public void onPlayPause() { listenPlayPause(); }
+            @Override public void onPrev() { listenTurn(-1); }
+            @Override public void onNext() { listenTurn(1); }
+            @Override public void onSleep() { if (sleepOn) showSleepStatus(); else showSleepSetup(); }
+            @Override public void onSpeed() {
+                ListenUi.pickSpeed(ReaderActivity.this, new Runnable() {
+                    @Override public void run() { listenSpeedChanged(); }
+                });
+            }
+            @Override public void onVoices() { startActivity(new android.content.Intent(ReaderActivity.this, VoiceActivity.class)); }
+        });
+        setContentView(listen.view);
+        refreshListen();
+        if (readerText == null || readerText.trim().isEmpty()) {
+            announce("This page has no text yet. Press Next page, or wait if it is being read.");
+            listenPlaying = false;
+            refreshListen();
+        } else if (!speaking) toggleReading();
+    }
+
+    private void closeListen() {
+        listenOn = false;
+        listenPlaying = false;
+        stopSpeaking();
+        resumeIx = -1;
+        setContentView(readerRoot);
+        announce("Page " + (currentPage + 1) + " of " + pageCount);
+    }
+
+    private void listenPlayPause() {
+        if (listenPlaying) {
+            resumeIx = readIx; resumePage = currentPage;
+            listenPlaying = false;
+            stopSpeaking();
+            refreshListen();
+            announce("Paused");
+        } else {
+            listenPlaying = true;
+            refreshListen();
+            if (!speaking) toggleReading();
+            announce("Playing");
+        }
+    }
+
+    private void listenTurn(int d) {
+        int n = currentPage + d;
+        if (n < 0 || n >= pageCount) return;
+        resumeIx = -1;
+        if (listenPlaying) sleepContinue = true;
+        goToPage(n, true);
+        refreshListen();
+    }
+
+    private void listenSpeedChanged() {
+        boolean was = listenPlaying;
+        if (was) { resumeIx = readIx; resumePage = currentPage; }
+        stopSpeaking();
+        refreshTts();
+        listen.setSpeedLabel(this);
+        announce("Speed " + ListenUi.speedName(AppSettings.rate(this)));
+        if (was) restartWhenReady(0);
+    }
+
+    private void restartWhenReady(final int tries) {
+        sleepHandler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (!listenOn || !listenPlaying || speaking) return;
+                if (ttsReady) toggleReading(); else if (tries < 10) restartWhenReady(tries + 1);
+            }
+        }, 500);
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (listenOn) { closeListen(); return; }
+        super.onBackPressed();
     }
 
     @Override

@@ -36,13 +36,6 @@
         </ScrollView>
     </com.quicksense.reader.SwipeFrameLayout>
 
-    <LinearLayout android:orientation="horizontal" android:layout_width="match_parent" android:layout_height="wrap_content">
-        <Button android:id="@+id/prevButton" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
-            android:minHeight="56dp" android:text="Previous page" />
-        <Button android:id="@+id/nextButton" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
-            android:minHeight="56dp" android:text="Next page" />
-    </LinearLayout>
-
     <LinearLayout android:id="@+id/actionRow" android:orientation="horizontal"
         android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="4dp">
         <Button android:id="@+id/jumpButton" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
@@ -59,13 +52,23 @@
     <LinearLayout android:id="@+id/actionRow2" android:orientation="horizontal"
         android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="4dp">
         <Button android:id="@+id/readButton" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
-            android:minHeight="64dp" android:textSize="15sp" android:text="Read aloud"
-            android:contentDescription="Read aloud" />
+            android:minHeight="64dp" android:textSize="15sp" android:text="Listen"
+            android:contentDescription="Listen" />
         <Button android:id="@+id/moreButton" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
             android:minHeight="64dp" android:textSize="15sp" android:text="More options"
-            android:contentDescription="More options. Change voice, speed, search, share and bookmarks" />
+            android:contentDescription="More options. Search, share and bookmarks" />
         <Button android:id="@+id/backButton" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
             android:minHeight="64dp" android:textSize="15sp" android:text="Back"
             android:contentDescription="Back. Leave this document" />
+    </LinearLayout>
+
+    <LinearLayout android:id="@+id/navRow" android:orientation="horizontal"
+        android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="4dp">
+        <Button android:id="@+id/prevButton" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:minHeight="64dp" android:textSize="15sp" android:text="Previous page" />
+        <Button android:id="@+id/pageButton" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:minHeight="64dp" android:textSize="15sp" android:text="Page" />
+        <Button android:id="@+id/nextButton" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:minHeight="64dp" android:textSize="15sp" android:text="Next page" />
     </LinearLayout>
 </LinearLayout>
