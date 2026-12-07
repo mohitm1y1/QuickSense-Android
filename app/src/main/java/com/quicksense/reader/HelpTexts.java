@@ -27,6 +27,16 @@ final class HelpTexts {
         else if (cls.equals("RecorderActivity") || cls.equals("RecorderSettingsActivity") || cls.equals("RecordingsActivity") || cls.equals("RecordScreenActivity") || cls.equals("RecordSetupActivity")) k = "recorder";
         else if (cls.equals("MyPlayerActivity") || cls.equals("MediaBrowseActivity") || cls.equals("PlayerActivity")) k = "player";
         else if (cls.equals("RemindersActivity")) k = "reminders";
+        else if (cls.equals("ClockActivity") || cls.equals("AlarmEditActivity") || cls.equals("AlarmToneActivity")) k = "clock";
+        else if (cls.equals("CalculatorActivity")) k = "calc";
+        else if (cls.equals("DateCalculatorActivity")) k = "datecalc";
+        else if (cls.equals("StatusActivity")) k = "status";
+        else if (cls.equals("ChecklistActivity")) k = "checklist";
+        else if (cls.equals("TimetableActivity")) k = "timetable";
+        else if (cls.equals("BillHelperActivity")) k = "bill";
+        else if (cls.equals("BrailleActivity")) k = "braille";
+        else if (cls.equals("OpenFileActivity")) k = "open";
+        else if (cls.equals("ZipBrowseActivity")) k = "zip";
         else if (cls.equals("QrActivity")) k = "qr";
         else if (cls.equals("UpdateActivity") || cls.equals("SettingsActivity") || cls.equals("PageSoundActivity")) k = "settings";
         else if (cls.equals("CategoryActivity")) k = "category";
@@ -105,6 +115,44 @@ final class HelpTexts {
         if (k.equals("reminders")) return new String[] {"Reminders",
             "# What it does\nSounds an alert and speaks a reminder at the time you choose.\n"
             + "# Steps\n1. Allow notifications if asked.\n2. Type what to be reminded about.\n3. Press Choose date, then Choose time.\n4. Press Choose sound if you want a different one.\n5. Press Repeat to choose does not repeat, every day or every week.\n6. Press Add reminder.\n7. To remove a reminder, press it in the list and confirm."};
+        if (k.equals("clock")) return new String[] {"Clock",
+            "# What it does\nAlarm, Timer, Stopwatch and World clock. The four tabs are at the bottom. Everything works on your phone with no internet.\n"
+            + "# Alarm\n1. On the Alarm tab press Add new alarm.\n2. Press Choose time and set the hour and minutes in the same time window used by Reminders.\n"
+            + "3. Press When to repeat and choose Every day, Only today, Choose date, Monday to Friday, Monday to Saturday, or one day of the week.\n"
+            + "4. Press the alarm tone button to choose one of 12 tones with Preview, or Choose your own alarm tone to use a sound from your phone.\n"
+            + "5. Choose how many times you want to snooze: Off, or 1 to 5 times. Each snooze rings again after 10 minutes.\n"
+            + "6. Press OK. The app tells you how long is left until the alarm plays.\n"
+            + "Each alarm in the list has Edit, Turn off or Turn on, and Delete.\n"
+            + "# When it rings\nThe alarm rings even when the app is closed or the phone restarted. A Stop screen opens, with Snooze while snoozes are left. The alarm stops by itself after 5 minutes.\n"
+            + "# Permissions and battery\nAllow notifications if asked. On newer Android versions allow full screen alarms so Stop shows over the lock screen. "
+            + "For the most reliable alarms, open app settings, choose Battery, then Unrestricted. Some phones stop apps that run in the background. If you force stop the app, open it once so alarms are set again.\n"
+            + "# Timer\nType hours, minutes and seconds, then press Start. Press Pause to stop it and Start to continue. Reset clears it. The time left shows on screen and counts down each second. Touch it to hear the current time left. It rings when it finishes, even if the app is closed.\n"
+            + "# Stopwatch\nPress Start, then Stop. Press Lap to record a lap and hear it. Reset clears it. The time shows on screen and counts up each second; touch it to hear the current time. It keeps counting while you use other tabs.\n"
+            + "# World clock\nType a city in Search city. Press a city in the list to save it. Saved cities show at the top with their day and time, and how far ahead or behind your own time they are. Press Remove to delete a saved city. It works offline."};
+        if (k.equals("calc")) return new String[] {"Calculator",
+            "# What it does\nWorks out sums on your phone, with no internet.\n# Steps\nKeypad (the normal mode): press the number keys and Add, Subtract, Multiply, Divide, Point, Open, Close or Percent. Delete removes the last key, Clear empties the sum. Press Equals to hear the answer. The sum is shown above the keys.\n# Text input\nPress Switch to text input, then type a sum, for example 12.5 * (3 + 4), or in words like 20 plus 5 times 2. Press Calculate. Press Switch to keypad to go back.\n# Copy\nPress Copy result to copy the last answer.\n# Signs you can use\nplus, minus, times, divided by, brackets, power (^), percent (%) and mod."};
+        if (k.equals("datecalc")) return new String[] {"Date Calculator",
+            "# What it does\nCounts days between two dates, or adds days to a date.\n# Steps\n1. Press First date and choose a date. Do the same for Second date.\n2. Press Days between to hear the days, weeks, months and years.\n3. To add or subtract days, type the number of days and press Add days or Subtract days. It uses the first date."};
+        if (k.equals("status")) return new String[] {"Status",
+            "# What it does\nShows the time, the date, the battery level, whether the phone is charging, and whether you are online, all in one place.\n# Steps\n1. Open Status. The five lines show at once.\n2. Press Refresh to update them, or Say all to hear them in one go."};
+        if (k.equals("checklist")) return new String[] {"Checklists",
+            "# What it does\nKeeps lists such as shopping or things to pack, and lets you tick items off. Everything stays on your phone.\n# Steps\n1. Type a list name and press Add list.\n2. Type an item and press Add item. Repeat for more.\n3. Press an item to tick it. Press it again to untick.\n4. Press and hold an item to remove it. Remove done items clears all ticked ones. Delete list asks you to confirm.\n5. Press Back to lists to return."};
+        if (k.equals("timetable")) return new String[] {"Timetable",
+            "# What it does\nA weekly timetable for classes or tasks. You can hear today's schedule in one press. It keeps its data on your phone. It does not ring alarms; use Clock for that.\n# Steps\n1. Type the subject or task.\n2. Press Choose day, then Choose time.\n3. Press Add.\n4. Press Today to hear what is on today.\n5. To remove an entry, press it in the list and confirm."};
+        if (k.equals("bill")) return new String[] {"Bill Helper",
+            "# What it does\nSplits a bill with a tip, and finds a price after a discount. No internet needed.\n# Steps\n1. Type the bill amount, the tip percent and the number of people, then press Split bill. You hear the tip, the total and what each person pays.\n2. For a discount, type the price and the discount percent, then press Find price."};
+        if (k.equals("braille")) return new String[] {"Braille",
+            "# What it does\nTurns English text into Braille characters (uncontracted, Grade 1) and tells you the dots of each letter. It is a learning and reference aid.\n# Steps\n1. Type some text.\n2. Press Braille to get the Braille characters. Copy Braille copies them.\n3. Press Dots to hear the dots of each letter and number. Capital letters and numbers add their own sign."};
+        if (k.equals("open")) return new String[] {"Choose action",
+            "# What it does\nWhen you open a file from another app with QuickSense, you choose what to do with it. Nothing opens until you choose.\n"
+            + "# Documents\nPDF, Word, text and EPUB files offer Document Reader, Document Analyzer, Document Converter and Add to library.\n"
+            + "# Audio\nAudio files offer My Player. Audio trim and adding to a recording are not available yet.\n"
+            + "# Zip files\nA zip file opens in the zip viewer, and a file inside it also shows Choose action."};
+        if (k.equals("zip")) return new String[] {"Zip file",
+            "# What it does\nShows the folders and files inside a zip file, one folder at a time. Works on your phone with no internet. Hindi and other language names work.\n"
+            + "# Steps\n1. Press a folder to see what is inside it.\n2. Press Back to go up one folder. At the top, Back leaves the zip.\n3. Press a file to unpack just that file and choose what to do with it.\n"
+            + "# Add books to library\nIn any folder, press Add books to library to add its PDF, Word, text and EPUB books, and those in the folders inside it. Books you already have are skipped.\n"
+            + "# Safety\nFiles are unpacked one at a time, not the whole zip. Unsafe names are hidden, and files that are too large or look like a zip bomb are not opened. Password protected zips cannot be opened."};
         if (k.equals("category")) return new String[] {"Categories",
             "# What it does\nA category groups related features. DocSpace has document tools, LensLab has camera and image tools, WordFlow has text tools, SoundBox has recording and playing, and LifeHub has study, reminders, links, passwords and units.\n"
             + "# Steps\n1. Press a feature name to open it.\n2. Press Back to return to the home screen."};

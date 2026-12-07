@@ -40,12 +40,18 @@ public class UpdateActivity extends Activity {
     private TextView status, notes;
     private Button install, again;
     private String apkUrl = "", hash = "", newVersion = "";
+    private long apkSize;
+    private android.widget.ProgressBar bar;
+    private TextView progressText;
+
+    static String mb(long b) { return String.format(java.util.Locale.US, "%.1f MB", b / 1048576.0); }
     private volatile boolean busy;
 
     /** Result of one check. */
     static final class Info {
         String version = "", url = "", hash = "", notes = "";
         boolean newer;
+        long size;
     }
 
     static boolean enabled(Context c) { return c.getSharedPreferences("update", MODE_PRIVATE).getBoolean("auto", false); }
@@ -91,7 +97,7 @@ public class UpdateActivity extends Activity {
         JSONArray a = o.optJSONArray("assets");
         if (a != null) for (int k = 0; k < a.length(); k++) {
             JSONObject as = a.getJSONObject(k);
-            if (as.optString("name", "").toLowerCase().endsWith(".apk")) { i.url = as.optString("browser_download_url", ""); break; }
+            if (as.optString("name", "").toLowerCase().endsWith(".apk")) { i.url = as.optString("browser_download_url", ""); i.size = as.optLong("size", 0); break; }
         }
         i.newer = !i.version.isEmpty() && newer(i.version, installedVersion(c));
         return i;
@@ -110,6 +116,14 @@ public class UpdateActivity extends Activity {
         body.addView(status);
         notes = Ui.text(this, "", 16, true);
         body.addView(notes);
+        bar = new android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setMax(100);
+        bar.setVisibility(View.GONE);
+        bar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        body.addView(bar, new LinearLayout.LayoutParams(-1, Math.round(24 * getResources().getDisplayMetrics().density)));
+        progressText = Ui.text(this, "", 18, true);
+        progressText.setVisibility(View.GONE);
+        body.addView(progressText);
         install = Ui.bigButton(this, "Download and install", "Download and install", 0xFF2E7D32);
         install.setVisibility(View.GONE);
         again = Ui.bigButton(this, "Check again", "Check again", 0xFF1E88E5);
@@ -141,14 +155,14 @@ public class UpdateActivity extends Activity {
                         getSharedPreferences("update", MODE_PRIVATE).edit().putLong("last", System.currentTimeMillis())
                                 .putString("latest", fi.newer ? fi.version : "").apply();
                         if (!fi.newer) { status.setText("You have the latest version, " + installedVersion(UpdateActivity.this) + "."); return; }
-                        newVersion = fi.version; apkUrl = fi.url; hash = fi.hash;
+                        newVersion = fi.version; apkUrl = fi.url; hash = fi.hash; apkSize = fi.size;
                         String n = fi.notes.length() > 1500 ? fi.notes.substring(0, 1500) : fi.notes;
                         notes.setText(n.isEmpty() ? "" : "What is new: " + n);
                         if (apkUrl.isEmpty() || hash.isEmpty()) {
                             status.setText("Version " + fi.version + " is available, but its release does not have an APK file and a SHA-256 code yet, so it cannot be installed safely from here.");
                             return;
                         }
-                        status.setText("Update available. Version " + fi.version + ". Press Download and install.");
+                        status.setText("Update available. Version " + fi.version + (apkSize > 0 ? ". Update size " + mb(apkSize) : "") + ". Press Download and install.");
                         install.setVisibility(View.VISIBLE);
                     }
                 });
@@ -170,7 +184,11 @@ public class UpdateActivity extends Activity {
         if (!apkUrl.startsWith("https://github.com/")) { status.setText("The update link is not from GitHub, so it was not used."); return; }
         busy = true;
         install.setVisibility(View.GONE);
-        status.setText("Downloading. 0 percent.");
+        status.setText("Downloading. 0 percent." + (apkSize > 0 ? " Total " + mb(apkSize) + "." : ""));
+        bar.setProgress(0);
+        bar.setVisibility(View.VISIBLE);
+        progressText.setText("0 percent. 0.0 MB of " + (apkSize > 0 ? mb(apkSize) : "unknown size"));
+        progressText.setVisibility(View.VISIBLE);
         final String url = apkUrl, want = hash;
         new Thread(new Runnable() {
             @Override public void run() {
@@ -184,20 +202,28 @@ public class UpdateActivity extends Activity {
                     h.setRequestProperty("User-Agent", "QuickSenseReader");
                     if (h.getResponseCode() != 200) throw new Exception("code");
                     long total = h.getContentLengthLong();
+                    if (total <= 0) total = apkSize;
+                    final long tot = total;
                     InputStream in = h.getInputStream();
                     FileOutputStream fo = new FileOutputStream(f);
                     MessageDigest md = MessageDigest.getInstance("SHA-256");
                     byte[] buf = new byte[65536];
                     int n, last = -1;
-                    long got = 0;
+                    long got = 0, lastUi = 0;
                     while ((n = in.read(buf)) > 0) {
                         fo.write(buf, 0, n);
                         md.update(buf, 0, n);
                         got += n;
                         if (got > 300L * 1024 * 1024) throw new Exception("big");
-                        if (total > 0) {
-                            int p = (int) (got * 100 / total);
-                            if (p / 10 != last / 10) { last = p; say("Downloading. " + p + " percent."); }
+                        if (tot > 0) {
+                            final int p = (int) Math.min(100, got * 100 / tot);
+                            long now = System.currentTimeMillis();
+                            if (now - lastUi > 250 || p == 100) {
+                                lastUi = now;
+                                final String line = p + " percent. " + mb(got) + " of " + mb(tot);
+                                main.post(new Runnable() { @Override public void run() { if (!isDestroyed()) { bar.setProgress(p); progressText.setText(line); } } });
+                            }
+                            if (p / 10 != last / 10 || last < 0) { last = p; say("Downloading. " + p + " percent. " + mb(got) + " of " + mb(tot) + "."); }
                         }
                     }
                     fo.close();

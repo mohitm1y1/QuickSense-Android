@@ -139,6 +139,12 @@ public class ReaderActivity extends Activity {
         Button ocrButton = findViewById(R.id.ocrButton);
 
         bookName = getIntent().getStringExtra(EXTRA_NAME);
+        TextView docTitle = findViewById(R.id.docTitle);
+        if (bookName != null && !bookName.trim().isEmpty()) {
+            docTitle.setText(bookName);
+            docTitle.setAccessibilityHeading(true);
+            docTitle.setVisibility(View.VISIBLE);
+        }
         curPath = getIntent().getStringExtra(EXTRA_PATH);
         final String path = curPath;
         final String type = getIntent().getStringExtra(EXTRA_TYPE);

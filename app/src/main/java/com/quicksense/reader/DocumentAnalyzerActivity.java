@@ -77,6 +77,12 @@ public class DocumentAnalyzerActivity extends Activity {
                 startActivityForResult(i, REQ_PICK);
             }
         });
+        // A file sent here from "Choose action" (already copied into the app).
+        String ip = getIntent().getStringExtra("path");
+        if (ip != null && OpenUtil.ownCopy(this, ip) && getIntent().getStringExtra("type") != null) {
+            String nm = getIntent().getStringExtra("name");
+            analyze(new File(ip), getIntent().getStringExtra("type"), nm == null ? "document" : nm, false);
+        }
     }
 
     private void chooseFromLibrary() {
@@ -291,7 +297,7 @@ public class DocumentAnalyzerActivity extends Activity {
         results.removeAllViews();
         StringBuilder rep = new StringBuilder();
         rep.append("Analysis of ").append(name).append("\n");
-        TextView title = Ui.text(this, "Analysis of " + name, 22, true);
+        TextView title = Ui.text(this, name, 22, true);
         title.setAccessibilityHeading(true);
         results.addView(title);
 

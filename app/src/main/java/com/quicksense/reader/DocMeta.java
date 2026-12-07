@@ -25,16 +25,25 @@ public final class DocMeta {
         return n.trim();
     }
 
+    /** Removes the document extension from the end of a name, and keeps removing it while another one is left (so a name like a.txt.epub becomes a). */
     public static String stripExt(String name, String ext) {
         if (name == null) return "";
-        String low = name.toLowerCase();
-        if (ext != null && low.endsWith("." + ext)) return name.substring(0, name.length() - ext.length() - 1);
-        int dot = name.lastIndexOf('.');
-        if (dot > 0 && name.length() - dot <= 6) {
-            String e = low.substring(dot + 1);
-            if (e.equals("pdf") || e.equals("docx") || e.equals("epub") || e.equals("txt")) return name.substring(0, dot);
+        String cur = name;
+        for (int guard = 0; guard < 6; guard++) {
+            String low = cur.toLowerCase();
+            String next = cur;
+            if (ext != null && low.endsWith("." + ext) && cur.length() > ext.length() + 1) next = cur.substring(0, cur.length() - ext.length() - 1);
+            else {
+                int dot = cur.lastIndexOf('.');
+                if (dot > 0 && cur.length() - dot <= 6) {
+                    String e = low.substring(dot + 1);
+                    if (e.equals("pdf") || e.equals("docx") || e.equals("epub") || e.equals("txt") || e.equals("doc") || e.equals("rtf")) next = cur.substring(0, dot);
+                }
+            }
+            if (next.equals(cur)) break;
+            cur = next;
         }
-        return name;
+        return cur;
     }
 
     /** True for names that carry no real title: only digits, hex, dashes and underscores, or provider ids. */

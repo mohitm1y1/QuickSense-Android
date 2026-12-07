@@ -54,13 +54,17 @@ public class MainActivity extends Activity {
 
     private static final String[] NAMES = {"Document Reader", "Image Describer", "Text Reader", "Text Tools", "Document Analyzer", "Document Converter",
         "Document Creator", "PDF Tools", "Link Saver", "Notepad", "Password Saver", "Study Hub", "Text Translator", "Selfie", "Unit Converter",
-        "Scanner", "Color Identifier", "QR Codes", "Voice Recorder", "My Player", "Reminders"};
+        "Scanner", "Color Identifier", "QR Codes", "Voice Recorder", "My Player", "Reminders", "Clock",
+        "Calculator", "Date Calculator", "Status", "Checklists", "Timetable", "Bill Helper", "Braille"};
     private static final int[] COLORS = {0xFF1E88E5, 0xFF00897B, 0xFFEF6C00, 0xFF283593, 0xFFF4511E, 0xFF8E24AA, 0xFF6D4C41, 0xFFC62828, 0xFF3949AB,
-        0xFF00838F, 0xFF5D4037, 0xFF2E7D32, 0xFF00695C, 0xFFD81B60, 0xFF558B2F, 0xFF0277BD, 0xFFAD1457, 0xFF37474F, 0xFFD84315, 0xFF00695C, 0xFF4527A0};
+        0xFF00838F, 0xFF5D4037, 0xFF2E7D32, 0xFF00695C, 0xFFD81B60, 0xFF558B2F, 0xFF0277BD, 0xFFAD1457, 0xFF37474F, 0xFFD84315, 0xFF00695C, 0xFF4527A0, 0xFF1565C0,
+        0xFF37474F, 0xFF00796B, 0xFF0277BD, 0xFF2E7D32, 0xFF6A1B9A, 0xFFEF6C00, 0xFF3E2723};
     private static final Class<?>[] TARGETS = {DocReaderActivity.class, ImageDescriberActivity.class, TextReaderActivity.class, TextToolsActivity.class,
         DocumentAnalyzerActivity.class, ConverterStartActivity.class, CreatorActivity.class, PdfToolsActivity.class, LinkSaverActivity.class,
         NotepadActivity.class, PasswordSaverActivity.class, KnowledgeHubActivity.class, TranslatorActivity.class, SelfieActivity.class,
-        UnitConverterActivity.class, ScannerActivity.class, ColorActivity.class, QrActivity.class, RecorderActivity.class, MyPlayerActivity.class, RemindersActivity.class};
+        UnitConverterActivity.class, ScannerActivity.class, ColorActivity.class, QrActivity.class, RecorderActivity.class, MyPlayerActivity.class, RemindersActivity.class, ClockActivity.class,
+        CalculatorActivity.class, DateCalculatorActivity.class,
+        StatusActivity.class, ChecklistActivity.class, TimetableActivity.class, BillHelperActivity.class, BrailleActivity.class};
 
     private android.view.View drawer, main;
     private Button openDrawerBtn, updateBtn;
@@ -96,7 +100,7 @@ public class MainActivity extends Activity {
         {"Image Describer", "Text Reader", "Selfie", "Scanner", "Color Identifier", "QR Codes"},
         {"Text Tools", "Text Translator", "Notepad"},
         {"Voice Recorder", "My Player"},
-        {"Study Hub", "Reminders", "Link Saver", "Password Saver", "Unit Converter"}};
+        {"Study Hub", "Reminders", "Clock", "Calculator", "Date Calculator", "Status", "Checklists", "Timetable", "Bill Helper", "Braille", "Link Saver", "Password Saver", "Unit Converter"}};
 
     static Class<?> targetFor(String name) {
         for (int i = 0; i < NAMES.length; i++) if (NAMES[i].equals(name)) return TARGETS[i];
@@ -175,16 +179,6 @@ public class MainActivity extends Activity {
         title.setAccessibilityHeading(true);
         title.setFocusable(true);
         body.addView(title);
-        TextView sub = Ui.text(this, "Read, describe, analyze and convert documents.", 18, true);
-        body.addView(sub);
-        TextView h = new TextView(this);
-        h.setText("Categories");
-        h.setTextSize(24);
-        h.setTypeface(null, android.graphics.Typeface.BOLD);
-        h.setAccessibilityHeading(true);
-        h.setFocusable(true);
-        h.setPadding(0, Math.round(16 * d), 0, 0);
-        body.addView(h);
         addFeatures(body, false);
         sv.addView(body);
         col.addView(sv, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -231,15 +225,6 @@ public class MainActivity extends Activity {
                 }
             }
         });
-        TextView fh = new TextView(this);
-        fh.setText("Categories");
-        fh.setTextSize(22);
-        fh.setTypeface(null, android.graphics.Typeface.BOLD);
-        fh.setAccessibilityHeading(true);
-        fh.setFocusable(true);
-        fh.setPadding(0, Math.round(14 * d), 0, 0);
-        dcol.addView(fh);
-        addFeatures(dcol, true);
         ds.addView(dcol);
         int w = Math.round(getResources().getDisplayMetrics().widthPixels * 0.85f);
         over.addView(ds, new android.widget.FrameLayout.LayoutParams(w, -1, android.view.Gravity.START));
@@ -255,6 +240,7 @@ public class MainActivity extends Activity {
         drawer.setVisibility(View.VISIBLE);
         main.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         ((android.view.ViewGroup) main).setDescendantFocusability(android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        main.setVisibility(View.INVISIBLE); // invisible views are not in the accessibility tree at all, so Jieshuo and TalkBack cannot reach them
         drawer.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
         drawer.setAccessibilityPaneTitle("Navigation drawer");
         final View first = ((android.view.ViewGroup) ((android.view.ViewGroup) ((android.view.ViewGroup) drawer).getChildAt(1)).getChildAt(0)).getChildAt(0);
@@ -263,6 +249,7 @@ public class MainActivity extends Activity {
 
     private void closeDrawer() {
         drawer.setVisibility(View.GONE);
+        main.setVisibility(View.VISIBLE);
         main.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
         ((android.view.ViewGroup) main).setDescendantFocusability(android.view.ViewGroup.FOCUS_AFTER_DESCENDANTS);
         openDrawerBtn.post(new Runnable() { @Override public void run() { openDrawerBtn.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_FOCUSED); } });

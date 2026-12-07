@@ -250,7 +250,7 @@ public class DocumentConverterActivity extends Activity {
                     if (!dir.exists()) dir.mkdirs();
                     File[] old = dir.listFiles();
                     if (old != null) for (File o : old) o.delete();
-                    String safe = Library.cleanTitle(title);
+                    String safe = Library.cleanTitle(DocMeta.stripExt(title, type));
                     if (safe.isEmpty()) safe = "document";
                     final File out = new File(dir, safe + "." + target);
                     String note = "";

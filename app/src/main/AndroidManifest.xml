@@ -14,12 +14,19 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>
     <uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove" />
+        <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <application
         android:name=".QsApp"
         android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:allowBackup="false"
         android:extractNativeLibs="true"
         android:supportsRtl="true"
@@ -36,8 +43,10 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <activity android:name=".DocReaderActivity" android:exported="true"
-            android:label="QuickSense" android:launchMode="singleTask" android:alwaysRetainTaskState="true">
+        <activity android:name=".DocReaderActivity" android:exported="false"
+            android:label="QuickSense" android:launchMode="singleTask" android:alwaysRetainTaskState="true" />
+        <activity android:name=".ZipBrowseActivity" android:exported="false" android:label="Zip file" />
+        <activity android:name=".OpenFileActivity" android:exported="true" android:label="QuickSense" android:alwaysRetainTaskState="true">
             <!-- Open with: known document types, content:// and file:// -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -192,6 +201,53 @@
                 <data android:mimeType="application/epub+zip" />
                 <data android:mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
             </intent-filter>
+        
+
+            <!-- Open with: zip files -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" /><data android:scheme="file" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/x-zip-compressed" />
+                <data android:mimeType="application/x-zip" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" android:host="*" android:mimeType="application/octet-stream" android:pathPattern=".*\\.zip" />
+                <data android:scheme="content" android:host="*" android:mimeType="application/octet-stream" android:pathPattern=".*\\..*\\.zip" />
+                <data android:scheme="content" android:host="*" android:mimeType="application/octet-stream" android:pathPattern=".*\\..*\\..*\\.zip" />
+                <data android:scheme="content" android:host="*" android:mimeType="application/octet-stream" android:pathPattern=".*\\..*\\..*\\..*\\.zip" />
+                <data android:scheme="content" android:host="*" android:mimeType="application/octet-stream" android:pathPattern=".*\\..*\\..*\\..*\\..*\\.zip" />
+                <data android:scheme="file" android:host="*" android:mimeType="application/octet-stream" android:pathPattern=".*\\.zip" />
+                <data android:scheme="file" android:host="*" android:mimeType="application/octet-stream" android:pathPattern=".*\\..*\\.zip" />
+                <data android:scheme="file" android:host="*" android:mimeType="application/octet-stream" android:pathPattern=".*\\..*\\..*\\.zip" />
+                <data android:scheme="file" android:host="*" android:mimeType="application/octet-stream" android:pathPattern=".*\\..*\\..*\\..*\\.zip" />
+                <data android:scheme="file" android:host="*" android:mimeType="application/octet-stream" android:pathPattern=".*\\..*\\..*\\..*\\..*\\.zip" />
+                <data android:scheme="content" android:host="*" android:mimeType="*/*" android:pathPattern=".*\\.zip" />
+                <data android:scheme="content" android:host="*" android:mimeType="*/*" android:pathPattern=".*\\..*\\.zip" />
+                <data android:scheme="content" android:host="*" android:mimeType="*/*" android:pathPattern=".*\\..*\\..*\\.zip" />
+                <data android:scheme="content" android:host="*" android:mimeType="*/*" android:pathPattern=".*\\..*\\..*\\..*\\.zip" />
+                <data android:scheme="content" android:host="*" android:mimeType="*/*" android:pathPattern=".*\\..*\\..*\\..*\\..*\\.zip" />
+                <data android:scheme="content" android:host="*" android:pathPattern=".*\\.zip" />
+                <data android:scheme="content" android:host="*" android:pathPattern=".*\\..*\\.zip" />
+                <data android:scheme="content" android:host="*" android:pathPattern=".*\\..*\\..*\\.zip" />
+                <data android:scheme="content" android:host="*" android:pathPattern=".*\\..*\\..*\\..*\\.zip" />
+                <data android:scheme="content" android:host="*" android:pathPattern=".*\\..*\\..*\\..*\\..*\\.zip" />
+                <data android:scheme="file" android:host="*" android:pathPattern=".*\\.zip" />
+                <data android:scheme="file" android:host="*" android:pathPattern=".*\\..*\\.zip" />
+                <data android:scheme="file" android:host="*" android:pathPattern=".*\\..*\\..*\\.zip" />
+                <data android:scheme="file" android:host="*" android:pathPattern=".*\\..*\\..*\\..*\\.zip" />
+                <data android:scheme="file" android:host="*" android:pathPattern=".*\\..*\\..*\\..*\\..*\\.zip" />
+            </intent-filter>
+            <!-- Open with: audio files, then Choose action -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" /><data android:scheme="file" />
+                <data android:mimeType="audio/*" /><data android:mimeType="application/ogg" />
+            </intent-filter>
         </activity>
         <activity android:name=".ImageDescriberActivity" android:exported="true" android:label="QuickSense Image Describer"
             android:launchMode="singleTop">
@@ -226,6 +282,13 @@
         <activity android:name=".RecordSetupActivity" android:exported="false"/>
         <activity android:name=".RecordScreenActivity" android:exported="false" android:label="Recording" android:launchMode="singleTop" />
         <activity android:name=".RecorderSettingsActivity" android:exported="false" android:label="Recorder settings" />
+        <activity android:name=".CalculatorActivity" android:exported="false" android:label="Calculator" />
+        <activity android:name=".DateCalculatorActivity" android:exported="false" android:label="Date Calculator" />
+        <activity android:name=".StatusActivity" android:exported="false" android:label="Status" />
+        <activity android:name=".ChecklistActivity" android:exported="false" android:label="Checklists" />
+        <activity android:name=".TimetableActivity" android:exported="false" android:label="Timetable" />
+        <activity android:name=".BillHelperActivity" android:exported="false" android:label="Bill Helper" />
+        <activity android:name=".BrailleActivity" android:exported="false" android:label="Braille" />
         <activity android:name=".RemindersActivity" android:exported="false" android:label="Reminders" />
         <activity android:name=".MyPlayerActivity" android:exported="false" android:label="My Player" />
         <activity android:name=".MediaBrowseActivity" android:exported="false" android:label="My Player" />
@@ -235,16 +298,25 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="content" /><data android:scheme="file" />
-                <data android:mimeType="audio/*" /><data android:mimeType="video/*" /><data android:mimeType="application/ogg" />
+                <data android:mimeType="video/*" />
             </intent-filter>
         </activity>
         <service android:name=".RecordService" android:exported="false" android:foregroundServiceType="microphone|mediaProjection" />
         <receiver android:name=".ReminderReceiver" android:exported="false" />
+        <receiver android:name=".AlarmReceiver" android:exported="false" />
+        <service android:name=".AlarmRingService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+        <activity android:name=".ClockActivity" android:exported="false" android:label="Clock" />
+        <activity android:name=".AlarmEditActivity" android:exported="false" android:label="Alarm" />
+        <activity android:name=".AlarmToneActivity" android:exported="false" android:label="Choose alarm tone" />
+        <activity android:name=".AlarmRingActivity" android:exported="false" android:label="Alarm" android:launchMode="singleInstance"
+            android:excludeFromRecents="true" android:showWhenLocked="true" android:turnScreenOn="true" android:taskAffinity="" />
         <receiver android:name=".BootReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
         </receiver>
         <activity android:name=".SelfieActivity" android:exported="false" android:label="Selfie" android:screenOrientation="portrait" />
