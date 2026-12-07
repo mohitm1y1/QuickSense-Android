@@ -63,6 +63,9 @@
             android:contentDescription="Read aloud" />
         <Button android:id="@+id/moreButton" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
             android:minHeight="64dp" android:textSize="15sp" android:text="More options"
-            android:contentDescription="More options. Change voice, speed and bookmarks" />
+            android:contentDescription="More options. Change voice, speed, search, share and bookmarks" />
+        <Button android:id="@+id/backButton" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:minHeight="64dp" android:textSize="15sp" android:text="Back"
+            android:contentDescription="Back. Leave this document" />
     </LinearLayout>
 </LinearLayout>

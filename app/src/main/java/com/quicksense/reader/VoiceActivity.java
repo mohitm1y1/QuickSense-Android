@@ -1,6 +1,8 @@
 package com.quicksense.reader;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.os.Bundle;
 import android.speech.tts.TextToSpeech;
@@ -8,8 +10,6 @@ import android.speech.tts.Voice;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
-import android.widget.RadioButton;
-import android.widget.RadioGroup;
 import android.widget.TextView;
 
 import java.util.ArrayList;
@@ -18,104 +18,72 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 
-/** Change voice: engine first, then that engine's voices, speed, pitch and a Test button. */
+/** Change voice: Choose TTS engine, Choose language, speech rate and pitch in percent, and a Test button. */
 public class VoiceActivity extends Activity {
-    private LinearLayout body;
-    private LinearLayout voiceBox;
-    private TextView rateText, pitchText, status, voiceHead;
+    private TextView engineText, langText, rateText, pitchText, status;
     private TextToSpeech tts;
     private boolean ttsReady;
     private int session;
     private String defaultEngine = "";
-    private final List<Voice> shownVoices = new ArrayList<Voice>();
+    private final List<Voice> voices = new ArrayList<Voice>();
+    private List<AppSettings.Engine> engines;
 
     @Override
     protected void onCreate(Bundle b) {
         AppSettings.applyTheme(this);
         super.onCreate(b);
-        body = Ui.page(this, "Change voice", "Choose engine, voice, speed and pitch");
+        LinearLayout body = Ui.page(this, "Change voice", "Engine, language, speech rate and pitch");
 
-        TextView engHead = Ui.text(this, "Choose engine", 24, true);
-        engHead.setTypeface(null, android.graphics.Typeface.BOLD);
-        heading(engHead);
-        body.addView(engHead);
+        // First item on the screen: Navigate up, back to the reader and its More options.
+        body.addView(btn("Navigate up", "Navigate up. Back to the reader", 0xFF546E7A, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { finish(); }
+        }));
 
-        final List<AppSettings.Engine> engines = AppSettings.installedEngines(this);
-        // The phone's own default engine name, so it can be marked and selected when nothing was chosen.
-        final String saved = AppSettings.engine(this);
+        engines = AppSettings.installedEngines(this);
         try { defaultEngine = android.provider.Settings.Secure.getString(getContentResolver(), "tts_default_synth"); } catch (Exception ignored) {}
         if (defaultEngine == null) defaultEngine = "";
-        final RadioGroup eg = new RadioGroup(this);
-        int checked = -1;
-        for (int i = 0; i < engines.size(); i++) {
-            AppSettings.Engine e = engines.get(i);
-            boolean isDefault = e.pkg.equals(defaultEngine);
-            RadioButton rb = radio(e.label + (isDefault ? ", phone default" : ""), 300 + i);
-            eg.addView(rb);
-            if (saved.isEmpty() ? isDefault : e.pkg.equals(saved)) checked = 300 + i;
-        }
-        if (checked < 0 && !engines.isEmpty()) checked = 300;
-        if (engines.isEmpty()) {
-            RadioButton rb = radio("Phone default engine", 299);
-            eg.addView(rb);
-            checked = 299;
-        }
-        eg.check(checked);
-        body.addView(eg);
-        eg.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
+        if (AppSettings.engine(this).isEmpty() && !defaultEngine.isEmpty()) AppSettings.setEngine(this, defaultEngine);
+
+        engineText = Ui.text(this, "", 18, true);
+        body.addView(engineText);
+        body.addView(btn("Choose TTS engine", "Choose TTS engine. Shows the installed engines", 0xFF1E88E5, new View.OnClickListener() {
             @Override
-            public void onCheckedChanged(RadioGroup g, int id) {
-                if (id < 300 || id - 300 >= engines.size()) return;
-                String pkg = engines.get(id - 300).pkg;
-                if (pkg.equals(AppSettings.engine(VoiceActivity.this)) ) return;
-                AppSettings.setEngine(VoiceActivity.this, pkg);
-                status.setText("Engine changed. Loading its voices ...");
-                startTts();
-            }
-        });
-        // Remember the engine that is shown as selected, so settings and voices belong to it.
-        if (saved.isEmpty() && checked >= 300 && checked - 300 < engines.size()) {
-            AppSettings.setEngine(this, engines.get(checked - 300).pkg);
-        }
+            public void onClick(View v) { chooseEngine(); }
+        }));
 
-        voiceHead = Ui.text(this, "Voice", 24, true);
-        voiceHead.setTypeface(null, android.graphics.Typeface.BOLD);
-        heading(voiceHead);
-        voiceHead.setPadding(0, 40, 0, 0);
-        body.addView(voiceHead);
-        voiceBox = new LinearLayout(this);
-        voiceBox.setOrientation(LinearLayout.VERTICAL);
-        body.addView(voiceBox);
+        langText = Ui.text(this, "", 18, true);
+        body.addView(langText);
+        body.addView(btn("Choose language", "Choose language. Shows the languages and voices of this engine", 0xFF1E88E5, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { chooseLanguage(); }
+        }));
 
-        TextView sp = Ui.text(this, "Speed and pitch", 24, true);
-        sp.setTypeface(null, android.graphics.Typeface.BOLD);
-        heading(sp);
-        sp.setPadding(0, 40, 0, 0);
-        body.addView(sp);
-        rateText = Ui.text(this, "", 18, true);
+        rateText = Ui.text(this, "", 20, true);
         rateText.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         body.addView(rateText);
-        body.addView(btn("Slower", "Slower. One step down", 0xFF546E7A, new View.OnClickListener() {
+        body.addView(btn("Decrease speech rate", "Decrease speech rate by 5 percent", 0xFF546E7A, new View.OnClickListener() {
             @Override
-            public void onClick(View v) { AppSettings.setRate(VoiceActivity.this, AppSettings.rate(VoiceActivity.this) - AppSettings.RATE_STEP); showValues(); }
+            public void onClick(View v) { AppSettings.setRate(VoiceActivity.this, AppSettings.rate(VoiceActivity.this) - AppSettings.RATE_FINE); showValues(); }
         }));
-        body.addView(btn("Faster", "Faster. One step up", 0xFF546E7A, new View.OnClickListener() {
+        body.addView(btn("Increase speech rate", "Increase speech rate by 5 percent", 0xFF546E7A, new View.OnClickListener() {
             @Override
-            public void onClick(View v) { AppSettings.setRate(VoiceActivity.this, AppSettings.rate(VoiceActivity.this) + AppSettings.RATE_STEP); showValues(); }
-        }));
-        pitchText = Ui.text(this, "", 18, true);
-        pitchText.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        body.addView(pitchText);
-        body.addView(btn("Lower pitch", "Lower pitch. One step down", 0xFF546E7A, new View.OnClickListener() {
-            @Override
-            public void onClick(View v) { AppSettings.setPitch(VoiceActivity.this, AppSettings.pitch(VoiceActivity.this) - 0.25f); showValues(); }
-        }));
-        body.addView(btn("Higher pitch", "Higher pitch. One step up", 0xFF546E7A, new View.OnClickListener() {
-            @Override
-            public void onClick(View v) { AppSettings.setPitch(VoiceActivity.this, AppSettings.pitch(VoiceActivity.this) + 0.25f); showValues(); }
+            public void onClick(View v) { AppSettings.setRate(VoiceActivity.this, AppSettings.rate(VoiceActivity.this) + AppSettings.RATE_FINE); showValues(); }
         }));
 
-        body.addView(btn("Test voice", "Test voice. Hear the chosen engine, voice, speed and pitch", 0xFF2E7D32, new View.OnClickListener() {
+        pitchText = Ui.text(this, "", 20, true);
+        pitchText.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        body.addView(pitchText);
+        body.addView(btn("Decrease pitch", "Decrease pitch by 5 percent", 0xFF546E7A, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { AppSettings.setPitch(VoiceActivity.this, AppSettings.pitch(VoiceActivity.this) - AppSettings.RATE_FINE); showValues(); }
+        }));
+        body.addView(btn("Increase pitch", "Increase pitch by 5 percent", 0xFF546E7A, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { AppSettings.setPitch(VoiceActivity.this, AppSettings.pitch(VoiceActivity.this) + AppSettings.RATE_FINE); showValues(); }
+        }));
+
+        body.addView(btn("Test", "Test. Hear the chosen engine, language, speech rate and pitch", 0xFF2E7D32, new View.OnClickListener() {
             @Override
             public void onClick(View v) { test(); }
         }));
@@ -126,34 +94,14 @@ public class VoiceActivity extends Activity {
                 catch (Exception e) { status.setText("This engine has no voice data installer."); }
             }
         }));
-        body.addView(btn("Engine's own settings", "Engine's own settings. Opens the phone's text to speech settings", 0xFF546E7A, new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                try { startActivity(new Intent("com.android.settings.TTS_SETTINGS")); }
-                catch (Exception e) { status.setText("The phone's text to speech settings could not be opened."); }
-            }
-        }));
         status = Ui.text(this, "", 18, true);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         body.addView(status);
-        TextView note = Ui.text(this, "Android does not tell apps the engine's speed or pitch limits or its sampling rate, so the same steps are offered for every engine. Speed goes from 0.5x to 3x. Pitch goes from 0.5x to 2x. Some engines ignore pitch or very high speeds.", 16, true);
-        body.addView(note);
+        body.addView(Ui.text(this, "Speech rate goes from 50% to 300% and pitch from 50% to 200%, in steps of 5%. 100% is normal. Android does not tell apps an engine's own limits or its sampling rate, so the same range is used for every engine.", 16, true));
 
         showValues();
+        showLabels();
         startTts();
-    }
-
-    private static void heading(TextView t) {
-        if (android.os.Build.VERSION.SDK_INT >= 28) t.setAccessibilityHeading(true);
-    }
-
-    private RadioButton radio(String text, int id) {
-        RadioButton rb = new RadioButton(this);
-        rb.setText(text);
-        rb.setTextSize(20);
-        rb.setId(id);
-        rb.setMinHeight(Math.round(56 * getResources().getDisplayMetrics().density));
-        return rb;
     }
 
     private Button btn(String label, String desc, int color, View.OnClickListener l) {
@@ -162,27 +110,90 @@ public class VoiceActivity extends Activity {
         return x;
     }
 
+    private String engineLabel() {
+        String cur = AppSettings.engine(this);
+        for (AppSettings.Engine e : engines) if (e.pkg.equals(cur)) return e.label + (e.pkg.equals(defaultEngine) ? " (phone default)" : "");
+        return "Phone default";
+    }
+
+    private void showLabels() {
+        engineText.setText("TTS engine: " + engineLabel());
+        String v = AppSettings.voice(this);
+        langText.setText("Language: " + (v.isEmpty() ? "According to text (auto detect)" : labelFor(v)));
+    }
+
+    private String labelFor(String name) {
+        for (Voice x : voices) if (x.getName().equals(name)) return x.getLocale().getDisplayName() + ", " + x.getName();
+        return name;
+    }
+
     private void showValues() {
-        rateText.setText("Speech speed: " + trim(AppSettings.rate(this)) + "x");
-        pitchText.setText("Pitch: " + trim(AppSettings.pitch(this)) + "x");
+        rateText.setText("Speech rate: " + AppSettings.percent(AppSettings.rate(this)));
+        pitchText.setText("Pitch: " + AppSettings.percent(AppSettings.pitch(this)));
         if (ttsReady) { tts.setSpeechRate(AppSettings.rate(this)); tts.setPitch(AppSettings.pitch(this)); }
     }
 
-    static String trim(float f) {
-        String s = String.format(Locale.US, "%.2f", f);
-        if (s.endsWith("00")) return s.substring(0, s.length() - 3);
-        if (s.endsWith("0")) return s.substring(0, s.length() - 1);
-        return s;
+    private void chooseEngine() {
+        if (engines.isEmpty()) { status.setText("No engines were found. The phone default is used."); return; }
+        String[] names = new String[engines.size()];
+        int checked = 0;
+        String cur = AppSettings.engine(this);
+        for (int i = 0; i < names.length; i++) {
+            AppSettings.Engine e = engines.get(i);
+            names[i] = e.label + (e.pkg.equals(defaultEngine) ? ", phone default" : "");
+            if (e.pkg.equals(cur)) checked = i;
+        }
+        new AlertDialog.Builder(this).setTitle("Choose TTS engine")
+                .setSingleChoiceItems(names, checked, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int which) {
+                        d.dismiss();
+                        String pkg = engines.get(which).pkg;
+                        if (pkg.equals(AppSettings.engine(VoiceActivity.this))) return;
+                        AppSettings.setEngine(VoiceActivity.this, pkg);
+                        showLabels();
+                        status.setText("Engine changed to " + engines.get(which).label + ". Loading its languages.");
+                        startTts();
+                    }
+                })
+                .setNegativeButton("Cancel", null).show();
     }
 
-    /** Starts the chosen engine, then lists its voices. */
+    private void chooseLanguage() {
+        if (!ttsReady) { status.setText("The engine is still loading. Try again in a moment."); return; }
+        final String[] names = new String[voices.size() + 1];
+        names[0] = "According to text (auto detect)";
+        String cur = AppSettings.voice(this);
+        int checked = 0;
+        for (int i = 0; i < voices.size(); i++) {
+            names[i + 1] = describe(voices.get(i));
+            if (voices.get(i).getName().equals(cur)) checked = i + 1;
+        }
+        new AlertDialog.Builder(this).setTitle("Choose language")
+                .setSingleChoiceItems(names, checked, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int which) {
+                        d.dismiss();
+                        if (which == 0) {
+                            AppSettings.setVoice(VoiceActivity.this, "");
+                            status.setText("Language set to according to text.");
+                        } else {
+                            Voice v = voices.get(which - 1);
+                            AppSettings.setVoice(VoiceActivity.this, v.getName());
+                            try { tts.setVoice(v); } catch (Exception ignored) {}
+                            status.setText("Language set to " + v.getLocale().getDisplayName() + ". Press Test to hear it.");
+                        }
+                        showLabels();
+                    }
+                })
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    /** Starts the chosen engine, then reads its voices. */
     private void startTts() {
         ttsReady = false;
         final int my = ++session;
         if (tts != null) { try { tts.stop(); tts.shutdown(); } catch (Exception ignored) {} }
-        voiceBox.removeAllViews();
-        TextView wait = Ui.text(this, "Loading voices ...", 18, true);
-        voiceBox.addView(wait);
         tts = AppSettings.newTts(this, new TextToSpeech.OnInitListener() {
             @Override
             public void onInit(final int st) {
@@ -191,75 +202,47 @@ public class VoiceActivity extends Activity {
                     public void run() {
                         if (my != session || isDestroyed()) return;
                         ttsReady = st == TextToSpeech.SUCCESS;
-                        listVoices();
+                        loadVoices();
                     }
                 });
             }
         });
     }
 
-    private void listVoices() {
-        voiceBox.removeAllViews();
-        shownVoices.clear();
-        if (!ttsReady) {
-            voiceBox.addView(Ui.text(this, "This engine could not start. Choose another engine.", 18, true));
-            return;
-        }
+    private void loadVoices() {
+        voices.clear();
+        if (!ttsReady) { status.setText("This engine could not start. Choose another engine."); return; }
         showValues();
         java.util.Set<Voice> vs = null;
         try { vs = tts.getVoices(); } catch (Exception ignored) {}
         if (vs != null) {
             for (Voice v : vs) {
-                // Voices that need a download and are not installed cannot be spoken.
                 if (v.getFeatures() != null && v.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)) continue;
-                shownVoices.add(v);
+                voices.add(v);
             }
         }
-        Collections.sort(shownVoices, new Comparator<Voice>() {
+        Collections.sort(voices, new Comparator<Voice>() {
             @Override
             public int compare(Voice a, Voice b) {
                 int c = a.getLocale().getDisplayName().compareToIgnoreCase(b.getLocale().getDisplayName());
                 return c != 0 ? c : a.getName().compareToIgnoreCase(b.getName());
             }
         });
-        final RadioGroup g = new RadioGroup(this);
-        g.addView(radio("Automatic, by the language of the text", 400));
+        // A saved voice that this engine does not have is dropped.
         String cur = AppSettings.voice(this);
-        int checked = 400;
-        for (int i = 0; i < shownVoices.size(); i++) {
-            Voice v = shownVoices.get(i);
-            g.addView(radio(describe(v, i + 1), 401 + i));
-            if (v.getName().equals(cur)) checked = 401 + i;
-        }
-        g.check(checked);
-        voiceBox.addView(g);
-        if (shownVoices.isEmpty()) {
-            voiceBox.addView(Ui.text(this, "This engine does not list its voices. It uses the phone language.", 16, true));
-        }
-        g.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
-            @Override
-            public void onCheckedChanged(RadioGroup grp, int id) {
-                if (id == 400) {
-                    AppSettings.setVoice(VoiceActivity.this, "");
-                    status.setText("Voice set to automatic.");
-                } else if (id - 401 >= 0 && id - 401 < shownVoices.size()) {
-                    Voice v = shownVoices.get(id - 401);
-                    AppSettings.setVoice(VoiceActivity.this, v.getName());
-                    try { tts.setVoice(v); } catch (Exception ignored) {}
-                    status.setText("Voice chosen. Press Test voice to hear it.");
-                }
-            }
-        });
-        status.setText(shownVoices.size() + " voices found for this engine.");
+        boolean found = cur.isEmpty();
+        for (Voice v : voices) if (v.getName().equals(cur)) found = true;
+        if (!found) AppSettings.setVoice(this, "");
+        showLabels();
+        status.setText(voices.size() + " voices found for this engine.");
     }
 
-    private static String describe(Voice v, int n) {
+    private static String describe(Voice v) {
         StringBuilder sb = new StringBuilder();
         sb.append(v.getLocale().getDisplayName()).append(", ").append(v.getName());
-        String q = v.getQuality() >= Voice.QUALITY_VERY_HIGH ? "very high quality"
+        sb.append(", ").append(v.getQuality() >= Voice.QUALITY_VERY_HIGH ? "very high quality"
                 : v.getQuality() >= Voice.QUALITY_HIGH ? "high quality"
-                : v.getQuality() >= Voice.QUALITY_NORMAL ? "normal quality" : "low quality";
-        sb.append(", ").append(q);
+                : v.getQuality() >= Voice.QUALITY_NORMAL ? "normal quality" : "low quality");
         if (v.isNetworkConnectionRequired()) sb.append(", needs internet");
         return sb.toString();
     }

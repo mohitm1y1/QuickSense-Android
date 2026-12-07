@@ -17,9 +17,11 @@ public final class AppSettings {
 
     private static final String PREFS = "qs_settings";
     public static final int THEME_SYSTEM = 0, THEME_LIGHT = 1, THEME_DARK = 2;
-    public static final float RATE_MIN = 0.5f, RATE_MAX = 3.0f, RATE_STEP = 0.25f;
+    public static final float RATE_MIN = 0.5f, RATE_MAX = 3.0f, RATE_STEP = 0.25f, RATE_FINE = 0.05f;
 
     private static SharedPreferences sp(Context c) { return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
+
+    public static String percent(float f) { return Math.round(f * 100) + "%"; }
 
     public static int theme(Context c) { return sp(c).getInt("theme", THEME_SYSTEM); }
     public static void setTheme(Context c, int t) { sp(c).edit().putInt("theme", t).apply(); }
@@ -36,13 +38,13 @@ public final class AppSettings {
 
     public static float rate(Context c) { return sp(c).getFloat("rate", 1.0f); }
     public static void setRate(Context c, float r) {
-        r = Math.max(RATE_MIN, Math.min(RATE_MAX, Math.round(r / RATE_STEP) * RATE_STEP));
+        r = Math.max(RATE_MIN, Math.min(RATE_MAX, Math.round(r / RATE_FINE) * RATE_FINE));
         sp(c).edit().putFloat("rate", r).apply();
     }
 
     public static float pitch(Context c) { return sp(c).getFloat("pitch", 1.0f); }
     public static void setPitch(Context c, float r) {
-        r = Math.max(0.5f, Math.min(2.0f, Math.round(r / 0.25f) * 0.25f));
+        r = Math.max(0.5f, Math.min(2.0f, Math.round(r / RATE_FINE) * RATE_FINE));
         sp(c).edit().putFloat("pitch", r).apply();
     }
 
