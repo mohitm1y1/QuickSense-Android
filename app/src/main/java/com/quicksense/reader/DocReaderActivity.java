@@ -108,12 +108,25 @@ public class DocReaderActivity extends Activity {
         openUri(data.getData(), null);
     }
 
+    /** Opened copies live in the app's own files folder, not the cache, so the phone cannot clear a book while it is being read.
+     *  Only copies older than a week are removed, and the newest five are always kept. */
+    private File booksDir() {
+        File d = new File(getFilesDir(), "open_books");
+        d.mkdirs();
+        return d;
+    }
+
     private void cleanOldCopies() {
-        File[] old = getCacheDir().listFiles();
+        File[] old = booksDir().listFiles();
         if (old == null) return;
-        for (File f : old) {
-            if (f.getName().startsWith("book-") || f.getName().startsWith("current-book")) f.delete();
-        }
+        java.util.Arrays.sort(old, new java.util.Comparator<File>() {
+            @Override public int compare(File x, File y) { return Long.compare(y.lastModified(), x.lastModified()); }
+        });
+        long week = System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000;
+        for (int i = 5; i < old.length; i++) if (old[i].lastModified() < week) old[i].delete();
+        // Copies left in the cache by older versions.
+        File[] c = getCacheDir().listFiles();
+        if (c != null) for (File f : c) if (f.getName().startsWith("current-book")) f.delete();
     }
 
     private void openSharedText(final String text) {
@@ -123,7 +136,7 @@ public class DocReaderActivity extends Activity {
             public void run() {
                 try {
                     cleanOldCopies();
-                    File out = new File(getCacheDir(), "book-" + System.currentTimeMillis() + ".txt");
+                    File out = new File(booksDir(), "book-" + System.currentTimeMillis() + ".txt");
                     FileOutputStream fos = new FileOutputStream(out);
                     fos.write(text.getBytes("UTF-8"));
                     fos.close();
@@ -150,7 +163,7 @@ public class DocReaderActivity extends Activity {
             public void run() {
                 try {
                     cleanOldCopies();
-                    File out = new File(getCacheDir(), "book-" + System.currentTimeMillis() + "." + type);
+                    File out = new File(booksDir(), "book-" + System.currentTimeMillis() + "." + type);
                     InputStream in = getContentResolver().openInputStream(uri);
                     if (in == null) throw new Exception("no stream");
                     FileOutputStream fos = new FileOutputStream(out);

@@ -78,6 +78,7 @@ public class RemindersActivity extends Activity {
         title.setHint("Reminder title");
         title.setContentDescription("Reminder title");
         title.setTextSize(20);
+        title.setMinHeight(Math.round(56 * getResources().getDisplayMetrics().density));
         body.addView(title);
         dateBtn = Ui.bigButton(this, "Choose date", "Choose date", 0xFF1E88E5);
         timeBtn = Ui.bigButton(this, "Choose time", "Choose time", 0xFF1E88E5);

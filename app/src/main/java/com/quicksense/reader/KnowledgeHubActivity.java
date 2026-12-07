@@ -40,14 +40,15 @@ public class KnowledgeHubActivity extends Activity {
         lang = prefs.getString("lang", "en");
         LinearLayout body = Ui.page(this, "Study Hub", "Find readable pages about any topic, in the language you choose. "
                 + "Type a topic or choose a trending or recent search, choose a language, then press Search Topic. "
-                + "Open a result, move between its pages with Previous Page and Next Page, and export the full topic as a text file. "
+                + "Open a result and it opens in the Document Reader, where you can turn pages, Listen, search, bookmark, add it to your library or share it. "
                 + "Recent searches and your last language are remembered. Needs internet. Results and languages depend on the service. "
-                + "Example: search digital privacy, open a result, export it. Content is from Wikipedia.");
+                + "Example: search digital privacy and open a result. Content is from Wikipedia.");
         body.addView(Ui.text(this, "Topic", 18, true));
         topic = new EditText(this);
         topic.setContentDescription("Topic");
         topic.setHint("For example: digital privacy");
         topic.setSingleLine(true);
+        topic.setMinHeight(Math.round(56 * getResources().getDisplayMetrics().density));
         topic.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         topic.setInputType(InputType.TYPE_CLASS_TEXT);
         body.addView(topic);

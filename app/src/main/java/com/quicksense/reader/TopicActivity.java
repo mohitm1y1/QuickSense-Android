@@ -40,7 +40,7 @@ public class TopicActivity extends Activity {
                 File out = null;
                 if (fr != null) {
                     try {
-                        File dir = new File(getCacheDir(), "topics");
+                        File dir = new File(getFilesDir(), "open_books");
                         dir.mkdirs();
                         out = new File(dir, fr[0].replaceAll("[\\\\/:*?\"<>|]", "_") + ".txt");
                         String credit = "Source: Wikipedia, " + WikiApi.pageUrl(lang, fr[0]) + "\nLicence: Creative Commons Attribution-ShareAlike 4.0 (CC BY-SA 4.0), https://creativecommons.org/licenses/by-sa/4.0/";

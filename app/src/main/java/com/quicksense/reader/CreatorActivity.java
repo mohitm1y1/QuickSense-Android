@@ -52,17 +52,18 @@ public class CreatorActivity extends Activity {
         TextView th = label("Title");
         body.addView(th);
         title = new EditText(this);
-        title.setHint("Title");
-        title.setContentDescription("Title, edit box");
+        title.setHint("Document title");
+        title.setContentDescription("Document title, edit box");
+        title.setMinHeight(Math.round(48 * getResources().getDisplayMetrics().density));
         title.setTextSize(20);
         title.setSingleLine(true);
         title.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         body.addView(title);
 
-        body.addView(label("Enter text"));
+        body.addView(label("Document text"));
         text = new EditText(this);
-        text.setHint("Enter text");
-        text.setContentDescription("Enter text, edit box. Up to 100,000 characters.");
+        text.setHint("Document text");
+        text.setContentDescription("Document text, edit box. Up to 100,000 characters.");
         text.setTextSize(20);
         text.setMinLines(8);
         text.setGravity(android.view.Gravity.TOP);

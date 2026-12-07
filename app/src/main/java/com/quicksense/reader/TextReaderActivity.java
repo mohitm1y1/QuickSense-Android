@@ -156,7 +156,7 @@ public class TextReaderActivity extends Activity {
                     Text t = Tasks.await(rec.process(InputImage.fromBitmap(bmp, 0)));
                     text = t.getText().trim();
                     if (!text.isEmpty()) {
-                        File dir = new File(getCacheDir(), "topics");
+                        File dir = new File(getFilesDir(), "open_books");
                         dir.mkdirs();
                         out = new File(dir, "book-text-" + System.currentTimeMillis() + ".txt");
                         FileOutputStream fo = new FileOutputStream(out);

@@ -18,6 +18,7 @@ public class NotesActivity extends Activity {
     private LinearLayout listBox;
     private TextView status;
     private TextView headTv;
+    private android.widget.EditText search;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -26,12 +27,24 @@ public class NotesActivity extends Activity {
         catId = getIntent().getStringExtra("cat");
         NotepadStore.Category c = NotepadStore.find(NotepadStore.load(this), catId);
         if (c == null) { finish(); return; }
-        LinearLayout body = Ui.page(this, c.name, "Notes in this category. Add a note, or double tap a note to open it. Each note has a More options button for edit, share, export and delete.");
+        LinearLayout body = Ui.page(this, c.name, "Notes in this category. Add a note, search your notes, or double tap a note to open it. Each note has a More options button for edit, share, export and delete.");
         Button add = Ui.bigButton(this, "Add note", "Add note", 0xFF2E7D32);
         body.addView(add);
         status = Ui.text(this, "", 18, true);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         body.addView(status);
+        search = new android.widget.EditText(this);
+        search.setHint("Search notes");
+        search.setContentDescription("Search notes, edit box");
+        search.setSingleLine(true);
+        search.setTextSize(20);
+        search.setMinHeight(Math.round(56 * getResources().getDisplayMetrics().density));
+        search.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence c, int a, int b2, int d2) {}
+            @Override public void onTextChanged(CharSequence c, int a, int b2, int d2) {}
+            @Override public void afterTextChanged(android.text.Editable e) { if (listBox != null) render(); }
+        });
+        body.addView(search);
         headTv = Ui.text(this, "Notes", 22, true);
         headTv.setTypeface(null, android.graphics.Typeface.BOLD);
         headTv.setAccessibilityHeading(true);
@@ -68,7 +81,11 @@ public class NotesActivity extends Activity {
             return;
         }
         float d = getResources().getDisplayMetrics().density;
+        String q = search == null ? "" : search.getText().toString().trim().toLowerCase();
+        int shown = 0;
         for (final NotepadStore.Note n : c.notes) {
+            if (!q.isEmpty() && !n.title.toLowerCase().contains(q) && !n.body.toLowerCase().contains(q)) continue;
+            shown++;
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setPadding(0, Math.round(8 * d), 0, Math.round(8 * d));
@@ -94,6 +111,8 @@ public class NotesActivity extends Activity {
                 public void onClick(View v) { options(n); }
             });
         }
+        if (!q.isEmpty()) status.setText(shown == 0 ? "No note matches that search." : shown + (shown == 1 ? " note found." : " notes found."));
+        else status.setText("");
     }
 
     private void options(final NotepadStore.Note n) {

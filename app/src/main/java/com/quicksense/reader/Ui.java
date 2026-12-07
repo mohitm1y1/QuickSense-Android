@@ -44,16 +44,18 @@ final class Ui {
         banner.setOrientation(android.widget.LinearLayout.VERTICAL);
         banner.setPadding(pad, Math.round(36 * d), pad, pad);
         android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TL_BR, new int[] {0xFF4527A0, 0xFF1E88E5});
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR, new int[] {0xFF4527A0, 0xFF1565C0});
         g.setCornerRadii(new float[] {0, 0, 0, 0, 28 * d, 28 * d, 28 * d, 28 * d});
         banner.setBackground(g);
         android.widget.TextView t = text(a, title, 34, true);
         t.setTextColor(0xFFFFFFFF);
+        t.setAccessibilityHeading(true);
         t.setTypeface(null, android.graphics.Typeface.BOLD);
         banner.addView(t);
         if (subtitle != null) {
             android.widget.TextView s = text(a, subtitle, 16, true);
-            s.setTextColor(0xFFE3F2FD);
+            s.setTextColor(0xFFFFFFFF);
+            s.setContentDescription(subtitle);
             banner.addView(s);
         }
         col.addView(banner);
