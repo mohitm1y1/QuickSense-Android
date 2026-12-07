@@ -12,9 +12,9 @@ public class MoreActivity extends Activity {
         AppSettings.applyTheme(this);
         super.onCreate(b);
         LinearLayout body = Ui.page(this, "More options", null);
-        android.widget.Button about = Ui.bigButton(this, "About us", "About us. About QuickSense.", 0xFF1E88E5);
-        android.widget.Button contact = Ui.bigButton(this, "Contact us", "Contact us. Email, GitHub and LinkedIn.", 0xFF00897B);
-        android.widget.Button settings = Ui.bigButton(this, "Settings", "Settings. Theme, voice engine and speech speed.", 0xFF8E24AA);
+        android.widget.Button about = Ui.bigButton(this, "About us", "About us", 0xFF1E88E5);
+        android.widget.Button contact = Ui.bigButton(this, "Contact us", "Contact us", 0xFF00897B);
+        android.widget.Button settings = Ui.bigButton(this, "Settings", "Settings", 0xFF8E24AA);
         body.addView(settings);
         settings.setOnClickListener(new View.OnClickListener() {
             @Override

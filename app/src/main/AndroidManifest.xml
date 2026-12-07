@@ -187,6 +187,9 @@
         <activity android:name=".SettingsActivity" android:exported="false" android:label="Settings" />
         <activity android:name=".VoiceActivity" android:exported="false" android:label="Change voice" />
         <activity android:name=".PlaceholderActivity" android:exported="false" android:label="QuickSense" />
+        <activity android:name=".PdfToolsActivity" android:exported="false" android:label="PDF Tools" />
+        <activity android:name=".PdfToolActivity" android:exported="false" android:label="PDF Tools" />
+        <activity android:name=".LinkSaverActivity" android:exported="false" android:label="Link Saver" />
         <activity android:name=".MoreActivity" android:exported="false" android:label="More options" />
         <activity android:name=".AboutActivity" android:exported="false" android:label="About us" />
         <activity android:name=".ContactActivity" android:exported="false" android:label="Contact us" />
