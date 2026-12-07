@@ -8,6 +8,9 @@ import android.graphics.Bitmap;
 import android.media.AudioAttributes;
 import android.media.SoundPool;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import android.speech.tts.Voice;
@@ -93,6 +96,14 @@ public class ReaderActivity extends Activity {
     private TextToSpeech tts;
     private boolean ttsReady;
     private boolean speaking;
+    // sleep timer
+    private final Handler sleepHandler = new Handler(Looper.getMainLooper());
+    private boolean sleepOn;
+    private boolean sleepContinue;
+    private int sleepSkips;
+    private long sleepEndAt;
+    private final Runnable sleepEnd = new Runnable() { @Override public void run() { sleepFinished("Sleep timer ended. Reading stopped."); } };
+    private final Runnable sleepOneMinute = new Runnable() { @Override public void run() { if (sleepOn) announce("One minute left on the sleep timer."); } };
     private SoundPool soundPool;
     private int flipSound;
     private boolean flipLoaded;
@@ -353,6 +364,7 @@ public class ReaderActivity extends Activity {
         } else {
             announce("Page " + (page + 1) + " of " + pageCount);
         }
+        if (note == null || !note.startsWith("Scanned page, recognizing")) maybeAutoRead();
     }
 
     private void updateIndicator() {
@@ -661,6 +673,7 @@ public class ReaderActivity extends Activity {
         pageNote = note;
         applyView();
         announce(note);
+        maybeAutoRead();
     }
 
     // ------------------------------------------------------------ reading aloud
@@ -691,6 +704,7 @@ public class ReaderActivity extends Activity {
                     speaking = false;
                     readButton.setText("Read aloud");
                     readButton.setContentDescription("Read aloud");
+                    if (sleepOn) sleepAdvance();
                 }
             });
         }
@@ -859,6 +873,7 @@ public class ReaderActivity extends Activity {
         if (doc != null && doc.isPdf()) {
             add(items, acts, "Auto OCR for this document: " + (docAutoOcr() ? "on" : "off") + ". Press to switch", new Runnable() { public void run() { toggleDocOcr(); } });
         }
+        add(items, acts, sleepOn ? "Sleep timer, " + sleepLeftText() + " left" : "Sleep timer", new Runnable() { public void run() { if (sleepOn) showSleepStatus(); else showSleepSetup(); } });
         add(items, acts, "Search document", new Runnable() { public void run() { showSearchDialog(); } });
         if (!matches.isEmpty()) {
             add(items, acts, "Next match", new Runnable() { public void run() { stepMatch(1); } });
@@ -1232,6 +1247,171 @@ public class ReaderActivity extends Activity {
         if (soundPool != null && flipLoaded && AppSettings.pageSound(this)) soundPool.play(flipSound, 1f, 1f, 1, 0, 1f);
     }
 
+    // ------------------------------------------------------------ sleep timer
+
+    private String sleepLeftText() {
+        long left = Math.max(0, sleepEndAt - SystemClock.uptimeMillis());
+        long sec = (left + 999) / 1000;
+        long m = sec / 60;
+        long r = sec % 60;
+        StringBuilder b = new StringBuilder();
+        if (m > 0) b.append(m).append(m == 1 ? " minute" : " minutes");
+        if (m > 0 && r > 0) b.append(" ");
+        if (r > 0 || m == 0) b.append(r).append(r == 1 ? " second" : " seconds");
+        return b.toString();
+    }
+
+    private static String minutesText(int m) { return m + (m == 1 ? " minute" : " minutes"); }
+
+    private void showSleepSetup() {
+        final int[] mins = {1};
+        float d = getResources().getDisplayMetrics().density;
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int pad = Math.round(16 * d);
+        box.setPadding(pad, pad, pad, pad);
+        TextView intro = new TextView(this);
+        intro.setText("Reading aloud keeps going and pages turn by themselves until the time ends. Then reading stops. Choose 1 to 30 minutes, then press OK.");
+        intro.setTextSize(16);
+        intro.setFocusable(true);
+        box.addView(intro);
+        final TextView time = new TextView(this);
+        time.setTextSize(32);
+        time.setGravity(android.view.Gravity.CENTER);
+        time.setFocusable(true);
+        time.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        time.setText(minutesText(1));
+        box.addView(time);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        Button dec = new Button(this);
+        dec.setText("Decrease time");
+        dec.setAllCaps(false);
+        Button inc = new Button(this);
+        inc.setText("Increase time");
+        inc.setAllCaps(false);
+        row.addView(dec, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(inc, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        box.addView(row);
+        dec.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (mins[0] <= 1) { announce("The minimum is 1 minute."); return; }
+                mins[0]--;
+                time.setText(minutesText(mins[0]));
+            }
+        });
+        inc.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (mins[0] >= 30) { announce("The maximum is 30 minutes."); return; }
+                mins[0]++;
+                time.setText(minutesText(mins[0]));
+            }
+        });
+        LinearLayout quick = new LinearLayout(this);
+        quick.setOrientation(LinearLayout.HORIZONTAL);
+        final int[] opts = {1, 5, 10, 15};
+        for (int i = 0; i < opts.length; i++) {
+            final int o = opts[i];
+            Button qb = new Button(this);
+            qb.setText(String.valueOf(o));
+            qb.setContentDescription(minutesText(o));
+            qb.setAllCaps(false);
+            quick.addView(qb, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            qb.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) { mins[0] = o; time.setText(minutesText(o)); }
+            });
+        }
+        box.addView(quick);
+        ScrollView sv = new ScrollView(this);
+        sv.addView(box);
+        new AlertDialog.Builder(this).setTitle("Sleep timer").setView(sv)
+                .setPositiveButton("OK", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dlg, int w) { startSleep(mins[0]); }
+                }).setNegativeButton("Cancel", null).show();
+    }
+
+    private void showSleepStatus() {
+        new AlertDialog.Builder(this).setTitle("Sleep timer")
+                .setMessage(sleepLeftText() + " left. Reading stops when the time ends.")
+                .setPositiveButton("Change time", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dlg, int w) { showSleepSetup(); }
+                })
+                .setNeutralButton("Cancel timer", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dlg, int w) { cancelSleep(); }
+                })
+                .setNegativeButton("Close", null).show();
+    }
+
+    private void startSleep(int minutes) {
+        sleepHandler.removeCallbacks(sleepEnd);
+        sleepHandler.removeCallbacks(sleepOneMinute);
+        sleepOn = true;
+        sleepSkips = 0;
+        sleepEndAt = SystemClock.uptimeMillis() + minutes * 60000L;
+        sleepHandler.postDelayed(sleepEnd, minutes * 60000L);
+        if (minutes > 1) sleepHandler.postDelayed(sleepOneMinute, (minutes - 1) * 60000L);
+        announce("Sleep timer started for " + minutesText(minutes) + ". Reading aloud starts now and will stop when the time ends.");
+        if (!speaking) {
+            final int pg = currentPage;
+            sleepHandler.postDelayed(new Runnable() {
+                @Override
+                public void run() { if (sleepOn && !speaking && currentPage == pg) toggleReading(); }
+            }, 2500);
+        }
+    }
+
+    private void cancelSleep() {
+        sleepHandler.removeCallbacks(sleepEnd);
+        sleepHandler.removeCallbacks(sleepOneMinute);
+        sleepOn = false;
+        sleepContinue = false;
+        announce("Sleep timer cancelled. Reading will stop at the end of this page.");
+    }
+
+    private void sleepFinished(String msg) {
+        sleepHandler.removeCallbacks(sleepEnd);
+        sleepHandler.removeCallbacks(sleepOneMinute);
+        sleepOn = false;
+        sleepContinue = false;
+        stopSpeaking();
+        announce(msg);
+    }
+
+    /** The page has been read to the end while the sleep timer runs: turn to the next page. */
+    private void sleepAdvance() {
+        if (!sleepOn) return;
+        if (SystemClock.uptimeMillis() >= sleepEndAt) { sleepFinished("Sleep timer ended. Reading stopped."); return; }
+        if (currentPage + 1 >= pageCount) { sleepFinished("End of the document. Sleep timer stopped."); return; }
+        sleepContinue = true;
+        goToPage(currentPage + 1, true);
+    }
+
+    /** After a page turn made by the sleep timer: start reading it, or skip a page with no text. */
+    private void maybeAutoRead() {
+        if (!sleepOn || !sleepContinue) return;
+        sleepContinue = false;
+        final int pg = currentPage;
+        if (readerText == null || readerText.trim().isEmpty()) {
+            if (++sleepSkips > 5) { sleepFinished("Several pages in a row have no text. Sleep timer stopped."); return; }
+            sleepHandler.postDelayed(new Runnable() {
+                @Override
+                public void run() { if (sleepOn && currentPage == pg) sleepAdvance(); }
+            }, 600);
+            return;
+        }
+        sleepSkips = 0;
+        sleepHandler.postDelayed(new Runnable() {
+            @Override
+            public void run() { if (sleepOn && currentPage == pg && !speaking) toggleReading(); }
+        }, 1500);
+    }
+
     private void announce(String message) {
         root.announceForAccessibility(message);
     }
@@ -1239,6 +1419,8 @@ public class ReaderActivity extends Activity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        sleepOn = false;
+        sleepHandler.removeCallbacksAndMessages(null);
         token++;
         if (tts != null) { tts.stop(); tts.shutdown(); }
         if (soundPool != null) soundPool.release();

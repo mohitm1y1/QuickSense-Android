@@ -22,6 +22,11 @@ public class MainActivity extends Activity {
         body.addView(Ui.bigButton(this, "Document Creator", "Document Creator", 0xFF6D4C41));
         body.addView(Ui.bigButton(this, "PDF Tools", "PDF Tools", 0xFFC62828));
         body.addView(Ui.bigButton(this, "Link Saver", "Link Saver", 0xFF3949AB));
+        body.addView(Ui.bigButton(this, "Notepad", "Notepad", 0xFF00838F));
+        body.addView(Ui.bigButton(this, "Password Saver", "Password Saver", 0xFF5D4037));
+        body.addView(Ui.bigButton(this, "Knowledge Hub", "Knowledge Hub", 0xFF2E7D32));
+        body.addView(Ui.bigButton(this, "Text Translator", "Text Translator", 0xFF00695C));
+        body.addView(Ui.bigButton(this, "Selfie", "Selfie", 0xFFD81B60));
         body.addView(Ui.bigButton(this, "More options", "More options", 0xFF546E7A));
         if (b == null) new Thread(new Runnable() { @Override public void run() { Library.cleanCache(MainActivity.this); } }).start();
         if (b == null && !startChecked) {
@@ -47,7 +52,12 @@ public class MainActivity extends Activity {
         click(body.getChildAt(4), new Intent(this, CreatorActivity.class));
         click(body.getChildAt(5), new Intent(this, PdfToolsActivity.class));
         click(body.getChildAt(6), new Intent(this, LinkSaverActivity.class));
-        click(body.getChildAt(7), new Intent(this, MoreActivity.class));
+        click(body.getChildAt(7), new Intent(this, NotepadActivity.class));
+        click(body.getChildAt(8), new Intent(this, PasswordSaverActivity.class));
+        click(body.getChildAt(9), new Intent(this, KnowledgeHubActivity.class));
+        click(body.getChildAt(10), new Intent(this, TranslatorActivity.class));
+        click(body.getChildAt(11), new Intent(this, SelfieActivity.class));
+        click(body.getChildAt(12), new Intent(this, MoreActivity.class));
     }
 
     private Intent placeholder(String title, String text) {

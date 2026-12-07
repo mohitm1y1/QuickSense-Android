@@ -1,0 +1,205 @@
+package com.quicksense.reader;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.DialogInterface;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Bundle;
+import android.text.InputType;
+import android.view.View;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import java.io.OutputStream;
+import java.util.List;
+
+/** Notepad, third screen: read, edit, share, export or delete one note. */
+public class NoteActivity extends Activity {
+    private static final int REQ_EXPORT = 71;
+    private String catId;
+    private String noteId;
+    private boolean editing;
+    private LinearLayout body;
+    private TextView status;
+    private EditText titleField;
+    private EditText bodyField;
+    private String curTitle = "";
+    private String curBody = "";
+
+    @Override
+    protected void onCreate(Bundle b) {
+        AppSettings.applyTheme(this);
+        super.onCreate(b);
+        catId = getIntent().getStringExtra("cat");
+        noteId = getIntent().getStringExtra("note");
+        editing = getIntent().getBooleanExtra("edit", false) || noteId == null;
+        NotepadStore.Category c = NotepadStore.find(NotepadStore.load(this), catId);
+        if (c == null) { finish(); return; }
+        NotepadStore.Note n = NotepadStore.findNote(c, noteId);
+        if (n != null) { curTitle = n.title; curBody = n.body; }
+        else if (noteId != null) { finish(); return; }
+        build(c.name);
+    }
+
+    private void build(String catName) {
+        String title = editing ? (noteId == null ? "New note" : "Edit note") : (curTitle.isEmpty() ? "Note" : curTitle);
+        body = Ui.page(this, title, "In category " + catName + ". " + (editing ? "Type a title and the note text, then press Save." : "Read the note here. You can edit, share, export or delete it."));
+        status = Ui.text(this, "", 18, true);
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        if (editing) {
+            body.addView(Ui.text(this, "Title", 18, true));
+            titleField = new EditText(this);
+            titleField.setText(curTitle);
+            titleField.setContentDescription("Title");
+            titleField.setSingleLine(true);
+            titleField.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+            body.addView(titleField);
+            body.addView(Ui.text(this, "Note text", 18, true));
+            bodyField = new EditText(this);
+            bodyField.setText(curBody);
+            bodyField.setContentDescription("Note text");
+            bodyField.setMinLines(8);
+            bodyField.setGravity(android.view.Gravity.TOP);
+            bodyField.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+            body.addView(bodyField);
+            Button save = Ui.bigButton(this, "Save", "Save the note", 0xFF2E7D32);
+            Button cancel = Ui.bigButton(this, "Cancel", "Cancel without saving", 0xFF546E7A);
+            body.addView(save);
+            body.addView(cancel);
+            body.addView(status);
+            save.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) { save(); }
+            });
+            cancel.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) { finish(); }
+            });
+            return;
+        }
+        TextView t = Ui.text(this, curTitle.isEmpty() ? "Untitled note" : curTitle, 24, true);
+        t.setTypeface(null, android.graphics.Typeface.BOLD);
+        t.setAccessibilityHeading(true);
+        body.addView(t);
+        body.addView(Ui.text(this, curBody.isEmpty() ? "(This note is empty.)" : curBody, 18, true));
+        Button edit = Ui.bigButton(this, "Edit", "Edit this note", 0xFF1E88E5);
+        Button share = Ui.bigButton(this, "Share", "Share this note", 0xFF00897B);
+        Button export = Ui.bigButton(this, "Export", "Export this note as a text file", 0xFF8E24AA);
+        Button del = Ui.bigButton(this, "Delete", "Delete this note", 0xFFC62828);
+        body.addView(edit);
+        body.addView(share);
+        body.addView(export);
+        body.addView(del);
+        body.addView(status);
+        edit.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Intent i = new Intent(NoteActivity.this, NoteActivity.class);
+                i.putExtra("cat", catId);
+                i.putExtra("note", noteId);
+                i.putExtra("edit", true);
+                startActivity(i);
+                finish();
+            }
+        });
+        share.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Intent i = new Intent(Intent.ACTION_SEND);
+                i.setType("text/plain");
+                i.putExtra(Intent.EXTRA_SUBJECT, curTitle);
+                i.putExtra(Intent.EXTRA_TEXT, (curTitle.isEmpty() ? "" : curTitle + "\n\n") + curBody);
+                startActivity(Intent.createChooser(i, "Share note"));
+            }
+        });
+        export.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.setType("text/plain");
+                String base = (curTitle.isEmpty() ? "Note" : curTitle).replaceAll("[\\\\/:*?\"<>|]", "_");
+                i.putExtra(Intent.EXTRA_TITLE, base + ".txt");
+                try { startActivityForResult(i, REQ_EXPORT); } catch (Exception e) { status.setText("The phone's save screen could not be opened."); }
+            }
+        });
+        del.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { confirmDelete(); }
+        });
+    }
+
+    private void save() {
+        String t = titleField.getText().toString().trim();
+        String bd = bodyField.getText().toString();
+        if (t.isEmpty() && bd.trim().isEmpty()) { status.setText("The note is empty. Type a title or some text."); return; }
+        List<NotepadStore.Category> cats = NotepadStore.load(this);
+        NotepadStore.Category c = NotepadStore.find(cats, catId);
+        if (c == null) { finish(); return; }
+        NotepadStore.Note n = NotepadStore.findNote(c, noteId);
+        if (n == null) {
+            n = new NotepadStore.Note();
+            n.id = NotepadStore.newId();
+            c.notes.add(0, n);
+        }
+        n.title = t;
+        n.body = bd;
+        n.time = System.currentTimeMillis();
+        if (!NotepadStore.save(this, cats)) { status.setText("The note could not be saved."); return; }
+        Intent i = new Intent(this, NoteActivity.class);
+        i.putExtra("cat", catId);
+        i.putExtra("note", n.id);
+        i.putExtra("edit", false);
+        startActivity(i);
+        finish();
+    }
+
+    private void confirmDelete() {
+        new AlertDialog.Builder(this).setTitle("Delete this note?").setMessage("This note will be deleted. This cannot be undone.")
+                .setPositiveButton("Delete", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dlg, int w) {
+                        List<NotepadStore.Category> cats = NotepadStore.load(NoteActivity.this);
+                        NotepadStore.Category c = NotepadStore.find(cats, catId);
+                        NotepadStore.Note x = NotepadStore.findNote(c, noteId);
+                        if (x != null) c.notes.remove(x);
+                        NotepadStore.save(NoteActivity.this, cats);
+                        finish();
+                    }
+                }).setNegativeButton("Cancel", null).show();
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req != REQ_EXPORT) return;
+        if (res != RESULT_OK || data == null || data.getData() == null) { status.setText("Not exported."); return; }
+        Uri u = data.getData();
+        try {
+            OutputStream os = getContentResolver().openOutputStream(u);
+            if (os == null) throw new Exception("no output");
+            os.write(((curTitle.isEmpty() ? "" : curTitle + "\n\n") + curBody).getBytes("UTF-8"));
+            os.close();
+            status.setText("Exported. The file is in " + where(u) + ".");
+        } catch (Exception e) {
+            status.setText("The note could not be exported there. Try another folder.");
+        }
+    }
+
+    private static String where(Uri u) {
+        String seg = u.getLastPathSegment();
+        if (seg == null) return "the folder you chose";
+        seg = Uri.decode(seg);
+        int c = seg.indexOf(':');
+        String path = c >= 0 ? seg.substring(c + 1) : seg;
+        String root = c >= 0 ? seg.substring(0, c) : "";
+        int slash = path.lastIndexOf('/');
+        String folder = slash >= 0 ? path.substring(0, slash) : "";
+        if (root.equals("primary")) root = "phone storage";
+        if (folder.isEmpty()) return (root.isEmpty() ? "the folder you chose" : "the main folder of " + root);
+        return "the folder " + folder + (root.isEmpty() ? "" : ", in " + root);
+    }
+}

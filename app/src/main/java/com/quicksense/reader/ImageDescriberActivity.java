@@ -57,6 +57,12 @@ public class ImageDescriberActivity extends Activity {
         LinearLayout body = Ui.page(this, "Image Describer", "Describes a picture on your phone. No internet needed.");
         Button pick = Ui.bigButton(this, "Choose image", "Choose image from your phone", 0xFF00897B);
         body.addView(pick);
+        Button photo = Ui.bigButton(this, "Take a photo", "Take a photo", 0xFF3949AB);
+        body.addView(photo);
+        photo.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { takePhoto(); }
+        });
         body.addView(Ui.text(this, "Everything happens on your phone. Nothing is sent over the internet.", 16, true));
         status = Ui.text(this, "Choose an image to hear what is in it.", 18, true);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -122,6 +128,48 @@ public class ImageDescriberActivity extends Activity {
         handleIntent(getIntent());
     }
 
+    private static final int REQ_PHOTO = 8;
+    private static final int REQ_CAM_PERM = 9;
+    private java.io.File photoFile;
+
+    private void takePhoto() {
+        if (android.os.Build.VERSION.SDK_INT >= 23 && checkSelfPermission(android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            new android.app.AlertDialog.Builder(this).setTitle("Camera permission")
+                    .setMessage("Take a photo uses the camera to take a picture, which is then described on your phone. Nothing is recorded or sent anywhere. Press Allow camera, then choose Allow.")
+                    .setPositiveButton("Allow camera", new android.content.DialogInterface.OnClickListener() {
+                        @Override
+                        public void onClick(android.content.DialogInterface d, int w) {
+                            requestPermissions(new String[] {android.Manifest.permission.CAMERA}, REQ_CAM_PERM);
+                        }
+                    }).setNegativeButton("Cancel", null).show();
+            return;
+        }
+        launchCamera();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(req, perms, res);
+        if (req != REQ_CAM_PERM) return;
+        if (res.length > 0 && res[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) launchCamera();
+        else status.setText("The camera is not allowed. You can allow it in the app settings, under Permissions, Camera.");
+    }
+
+    private void launchCamera() {
+        try {
+            java.io.File dir = new java.io.File(getCacheDir(), "share");
+            dir.mkdirs();
+            photoFile = new java.io.File(dir, "photo-" + System.currentTimeMillis() + ".jpg");
+            Uri u = androidx.core.content.FileProvider.getUriForFile(this, "com.quicksense.reader.fileprovider", photoFile);
+            Intent i = new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE);
+            i.putExtra(android.provider.MediaStore.EXTRA_OUTPUT, u);
+            i.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivityForResult(i, REQ_PHOTO);
+        } catch (Exception e) {
+            status.setText("The camera could not be opened.");
+        }
+    }
+
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
@@ -144,6 +192,11 @@ public class ImageDescriberActivity extends Activity {
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
         if (req == REQ_PICK && res == RESULT_OK && data != null && data.getData() != null) describe(data.getData());
+        if (req == REQ_PHOTO) {
+            if (res == RESULT_OK && photoFile != null && photoFile.length() > 0) {
+                describe(androidx.core.content.FileProvider.getUriForFile(this, "com.quicksense.reader.fileprovider", photoFile));
+            } else status.setText("No photo was taken.");
+        }
     }
 
     private Bitmap load(Uri uri) throws Exception {

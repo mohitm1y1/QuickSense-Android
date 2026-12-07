@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
     <queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>
     <application
         android:name=".QsApp"
@@ -190,6 +193,14 @@
         <activity android:name=".PdfToolsActivity" android:exported="false" android:label="PDF Tools" />
         <activity android:name=".PdfToolActivity" android:exported="false" android:label="PDF Tools" />
         <activity android:name=".LinkSaverActivity" android:exported="false" android:label="Link Saver" />
+        <activity android:name=".SelfieActivity" android:exported="false" android:label="Selfie" android:screenOrientation="portrait" />
+        <activity android:name=".NotepadActivity" android:exported="false" android:label="Notepad" />
+        <activity android:name=".NotesActivity" android:exported="false" android:label="Notepad" />
+        <activity android:name=".NoteActivity" android:exported="false" android:label="Notepad" />
+        <activity android:name=".PasswordSaverActivity" android:exported="false" android:label="Password Saver" />
+        <activity android:name=".KnowledgeHubActivity" android:exported="false" android:label="Knowledge Hub" />
+        <activity android:name=".TopicActivity" android:exported="false" android:label="Topic Reader" />
+        <activity android:name=".TranslatorActivity" android:exported="false" android:label="Text Translator" />
         <activity android:name=".MoreActivity" android:exported="false" android:label="More options" />
         <activity android:name=".AboutActivity" android:exported="false" android:label="About us" />
         <activity android:name=".ContactActivity" android:exported="false" android:label="Contact us" />
