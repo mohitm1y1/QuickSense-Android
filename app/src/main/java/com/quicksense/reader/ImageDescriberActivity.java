@@ -152,6 +152,7 @@ public class ImageDescriberActivity extends Activity {
         InputStream in = getContentResolver().openInputStream(uri);
         BitmapFactory.decodeStream(in, null, o);
         in.close();
+        if (o.outWidth <= 0 || o.outHeight <= 0 || (long) o.outWidth * o.outHeight > 200000000L) throw new Exception("image too large");
         int sample = 1;
         while (Math.max(o.outWidth, o.outHeight) / sample > 2000) sample *= 2;
         o = new BitmapFactory.Options();

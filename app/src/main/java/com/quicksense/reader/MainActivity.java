@@ -20,6 +20,7 @@ public class MainActivity extends Activity {
         body.addView(Ui.bigButton(this, "Document Analyzer", "Document Analyzer. Counts, outline, keywords, key sentences and find, for any document.", 0xFFF4511E));
         body.addView(Ui.bigButton(this, "Document Converter", "Document Converter. Convert between PDF, Word, text and EPUB.", 0xFF8E24AA));
         body.addView(Ui.bigButton(this, "More options", "More options. About us and Contact us.", 0xFF546E7A));
+        if (b == null) new Thread(new Runnable() { @Override public void run() { Library.cleanCache(MainActivity.this); } }).start();
         if (b == null && !startChecked) {
             startChecked = true;
             if (AppSettings.startWithLastBook(this)) {

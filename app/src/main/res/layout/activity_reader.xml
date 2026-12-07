@@ -52,10 +52,17 @@
             android:minHeight="64dp" android:textSize="15sp" android:text="OCR"
             android:contentDescription="OCR. Recognize text on this page" />
         <Button android:id="@+id/libButton" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
-            android:minHeight="64dp" android:textSize="13sp" android:text="Add to library"
+            android:minHeight="64dp" android:textSize="14sp" android:text="Add to library"
             android:contentDescription="Add to library" />
+    </LinearLayout>
+
+    <LinearLayout android:id="@+id/actionRow2" android:orientation="horizontal"
+        android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="4dp">
         <Button android:id="@+id/readButton" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
             android:minHeight="64dp" android:textSize="15sp" android:text="Read aloud"
             android:contentDescription="Read aloud" />
+        <Button android:id="@+id/moreButton" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:minHeight="64dp" android:textSize="15sp" android:text="More options"
+            android:contentDescription="More options. Change voice, speed and bookmarks" />
     </LinearLayout>
 </LinearLayout>

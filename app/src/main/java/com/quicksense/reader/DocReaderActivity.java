@@ -19,6 +19,7 @@ import java.io.InputStream;
 public class DocReaderActivity extends Activity {
 
     private static final int REQ_OPEN = 1;
+    private static final long MAX_COPY = 300L * 1024 * 1024;
     private TextView statusText;
 
     @Override
@@ -60,6 +61,18 @@ public class DocReaderActivity extends Activity {
         handleIncoming(intent);
     }
 
+    /** file:// is only accepted for shared storage, never for this app's own private folders. */
+    private boolean fileUriAllowed(Uri uri) {
+        try {
+            String p = new File(uri.getPath()).getCanonicalPath();
+            String own = getApplicationInfo().dataDir;
+            if (p.startsWith(own) || p.contains("/Android/data/" + getPackageName())) return false;
+            return p.startsWith("/storage/") || p.startsWith("/sdcard/") || p.startsWith("/mnt/");
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     private void handleIncoming(Intent intent) {
         if (intent == null) return;
         String action = intent.getAction();
@@ -67,6 +80,10 @@ public class DocReaderActivity extends Activity {
         String mime = intent.getType();
         if (Intent.ACTION_VIEW.equals(action)) {
             uri = intent.getData();
+            if (uri != null && "file".equals(uri.getScheme()) && !fileUriAllowed(uri)) {
+                statusText.setText("That file could not be opened from here. Use Open document instead.");
+                return;
+            }
         } else if (Intent.ACTION_SEND.equals(action)) {
             uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
             if (uri == null) {
@@ -139,7 +156,12 @@ public class DocReaderActivity extends Activity {
                     FileOutputStream fos = new FileOutputStream(out);
                     byte[] buf = new byte[65536];
                     int n;
-                    while ((n = in.read(buf)) > 0) fos.write(buf, 0, n);
+                    long copied = 0;
+                    while ((n = in.read(buf)) > 0) {
+                        copied += n;
+                        if (copied > MAX_COPY) { fos.close(); in.close(); out.delete(); showStatus("This file is too large to open. The limit is 300 MB."); return; }
+                        fos.write(buf, 0, n);
+                    }
                     fos.close();
                     in.close();
                     startReader(out, betterName(name, out, type), type);

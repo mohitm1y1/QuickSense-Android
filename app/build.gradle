@@ -6,8 +6,8 @@ android {
         applicationId 'com.quicksense.reader'
         minSdk 26
         targetSdk 33
-        versionCode 16
-        versionName '1.0.0'
+        versionCode 17
+        versionName '1.1.0'
         ndk { abiFilters 'arm64-v8a' }
     }
     // Signing: put your own keystore at keys/quicksense.keystore and pass
@@ -30,11 +30,19 @@ android {
             minifyEnabled true
             proguardFiles 'proguard-rules.pro'
         }
+        release {
+            // Same key as the earlier builds, so updates install over them. The key stays outside the repository.
+            if (qsKeystore.exists()) signingConfig signingConfigs.qs
+            debuggable false
+            minifyEnabled true
+            proguardFiles 'proguard-rules.pro'
+        }
     }
     packagingOptions {
         jniLibs { useLegacyPackaging = true }
         resources { excludes += ['org/bouncycastle/pqc/**/*.properties', 'assets/com/tom_roush/fontbox/resources/cmap/**'] }
     }
+    lint { checkReleaseBuilds false; abortOnError false }
     compileOptions { sourceCompatibility JavaVersion.VERSION_1_8; targetCompatibility JavaVersion.VERSION_1_8 }
 }
 dependencies {

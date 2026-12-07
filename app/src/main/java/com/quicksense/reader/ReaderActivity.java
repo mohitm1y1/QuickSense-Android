@@ -10,6 +10,7 @@ import android.media.SoundPool;
 import android.os.Bundle;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
+import android.speech.tts.Voice;
 import android.text.Html;
 import android.text.InputType;
 import android.util.TypedValue;
@@ -73,6 +74,10 @@ public class ReaderActivity extends Activity {
     private String bookName = "";
     private String docKey = "";
     private boolean readerMode;
+    private String curPath;
+    private Button libButton;
+    private boolean inLibrary;
+    private String ttsSig = "";
 
     // current page
     private DocumentHandle.PageContent currentContent;
@@ -108,7 +113,8 @@ public class ReaderActivity extends Activity {
         Button ocrButton = findViewById(R.id.ocrButton);
 
         bookName = getIntent().getStringExtra(EXTRA_NAME);
-        final String path = getIntent().getStringExtra(EXTRA_PATH);
+        curPath = getIntent().getStringExtra(EXTRA_PATH);
+        final String path = curPath;
         final String type = getIntent().getStringExtra(EXTRA_TYPE);
         final File file = new File(path);
         docKey = "";
@@ -125,17 +131,28 @@ public class ReaderActivity extends Activity {
         };
         viewSwitch.setOnCheckedChangeListener(viewListener);
         final String keyExtra = getIntent().getStringExtra("key");
-        findViewById(R.id.libButton).setOnClickListener(new View.OnClickListener() {
+        libButton = findViewById(R.id.libButton);
+        libButton.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                android.content.Intent i = new android.content.Intent(ReaderActivity.this, AddToLibraryActivity.class);
-                i.putExtra(EXTRA_PATH, path);
-                i.putExtra(EXTRA_NAME, bookName);
-                i.putExtra(EXTRA_TYPE, type);
-                i.putExtra("key", docKey);
-                startActivity(i);
+                if (docKey.isEmpty()) { announce("The book is still opening."); return; }
+                if (inLibrary) confirmRemove();
+                else {
+                    android.content.Intent i = new android.content.Intent(ReaderActivity.this, AddToLibraryActivity.class);
+                    i.putExtra(EXTRA_PATH, curPath);
+                    i.putExtra(EXTRA_NAME, bookName);
+                    i.putExtra(EXTRA_TYPE, type);
+                    i.putExtra("key", docKey);
+                    startActivity(i);
+                }
             }
         });
+        findViewById(R.id.moreButton).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { showMoreOptions(); }
+        });
+        // A book opened from the library already has its key: show Remove from library at once.
+        if (keyExtra != null && !keyExtra.isEmpty()) setLibraryState(true);
 
         ocr = TextRecognition.getClient(new DevanagariTextRecognizerOptions.Builder().build());
         setupSound();
@@ -214,6 +231,7 @@ public class ReaderActivity extends Activity {
                             doc = opened;
                             pageCount = doc.pageCount();
                             docKey = bookKey;
+                            refreshLibraryState();
                             SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
                             readerMode = prefs.contains(docKey) ? prefs.getBoolean(docKey, false) : AppSettings.defaultReaderView(ReaderActivity.this);
                             viewSwitch.setOnCheckedChangeListener(null);
@@ -225,11 +243,13 @@ public class ReaderActivity extends Activity {
                             goToPage(start, false);
                         }
                     });
-                } catch (Exception e) {
+                } catch (final Throwable e) {
+                    final boolean big = e instanceof OutOfMemoryError;
                     runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
-                            pageIndicator.setText("Sorry, this document could not be opened. It may be damaged or password protected.");
+                            pageIndicator.setText(big ? "Sorry, this document is too large for this phone to open."
+                                    : "Sorry, this document could not be opened. It may be damaged or password protected.");
                         }
                     });
                 }
@@ -487,6 +507,8 @@ public class ReaderActivity extends Activity {
     protected void onResume() {
         super.onResume();
         resumed = true;
+        refreshLibraryState();
+        refreshTts();
         updateVolumeSession();
         updateVolumeReceiver();
     }
@@ -632,6 +654,8 @@ public class ReaderActivity extends Activity {
     // ------------------------------------------------------------ reading aloud
 
     private void setupTts() {
+        ttsReady = false;
+        ttsSig = AppSettings.ttsSignature(this);
         tts = AppSettings.newTts(this, new TextToSpeech.OnInitListener() {
             @Override
             public void onInit(int status) {
@@ -685,10 +709,20 @@ public class ReaderActivity extends Activity {
             announce("There is no text on this page to read.");
             return;
         }
-        Locale loc = mostlyDevanagari(readerText) ? new Locale("hi", "IN") : Locale.getDefault();
-        int r = tts.setLanguage(loc);
-        if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) {
-            tts.setLanguage(Locale.getDefault());
+        boolean deva = mostlyDevanagari(readerText);
+        boolean useVoice = false;
+        if (AppSettings.applyVoice(this, tts)) {
+            // The chosen voice is used, unless the page is Hindi and the voice is not.
+            Voice cv = tts.getVoice();
+            String lang = cv == null ? "" : cv.getLocale().getLanguage();
+            useVoice = !deva || lang.equals("hi") || lang.equals("mr") || lang.equals("ne");
+        }
+        if (!useVoice) {
+            Locale loc = deva ? new Locale("hi", "IN") : Locale.getDefault();
+            int r = tts.setLanguage(loc);
+            if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) {
+                tts.setLanguage(Locale.getDefault());
+            }
         }
         int max = Math.max(500, Math.min(3500, TextToSpeech.getMaxSpeechInputLength() - 100));
         List<String> chunks = new ArrayList<String>();
@@ -713,6 +747,192 @@ public class ReaderActivity extends Activity {
             readButton.setText("Read aloud");
             readButton.setContentDescription("Read aloud");
         }
+    }
+
+    /** Rebuilds the speech engine when engine, voice, speed or pitch changed (for example in Change voice). */
+    private void refreshTts() {
+        if (tts == null || ttsSig.equals(AppSettings.ttsSignature(this))) return;
+        stopSpeaking();
+        try { tts.stop(); tts.shutdown(); } catch (Exception ignored) {}
+        setupTts();
+    }
+
+    // ------------------------------------------------------------ library button
+
+    private void setLibraryState(boolean in) {
+        inLibrary = in;
+        String label = in ? "Remove from library" : "Add to library";
+        libButton.setText(label);
+        libButton.setContentDescription(label);
+    }
+
+    private void refreshLibraryState() {
+        if (docKey.isEmpty() || libButton == null) return;
+        final String k = docKey;
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final boolean in = Library.findByKey(ReaderActivity.this, k) != null;
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() { if (!isDestroyed()) setLibraryState(in); }
+                });
+            }
+        }).start();
+    }
+
+    private void confirmRemove() {
+        new AlertDialog.Builder(this)
+                .setTitle("Remove from library")
+                .setMessage("Remove " + com.quicksense.reader.DocMeta.stripExt(bookName, getIntent().getStringExtra(EXTRA_TYPE))
+                        + " from your library? You can keep reading it now.")
+                .setPositiveButton("Remove", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int w) { removeFromLibrary(); }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void removeFromLibrary() {
+        final String k = docKey;
+        final String type = getIntent().getStringExtra(EXTRA_TYPE);
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                String msg;
+                try {
+                    Library.Book b = Library.findByKey(ReaderActivity.this, k);
+                    if (b != null) {
+                        // The open copy may be the library file itself. Keep a working copy so reading goes on.
+                        File lib = b.file(ReaderActivity.this);
+                        if (lib.getAbsolutePath().equals(new File(curPath).getAbsolutePath())) {
+                            File keep = new File(getCacheDir(), "book-" + System.currentTimeMillis() + "." + type);
+                            java.io.FileInputStream in = new java.io.FileInputStream(lib);
+                            java.io.FileOutputStream out = new java.io.FileOutputStream(keep);
+                            byte[] buf = new byte[65536];
+                            int n;
+                            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                            out.close();
+                            in.close();
+                            curPath = keep.getAbsolutePath();
+                        }
+                        Library.remove(ReaderActivity.this, b);
+                    }
+                    msg = "Removed from your library.";
+                } catch (Exception e) {
+                    msg = "Sorry, the book could not be removed.";
+                }
+                final String m = msg;
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (isDestroyed()) return;
+                        refreshLibraryState();
+                        announce(m);
+                    }
+                });
+            }
+        }).start();
+    }
+
+    // ------------------------------------------------------------ more options
+
+    private void showMoreOptions() {
+        final boolean marked = bookmarks().contains(currentPage);
+        final String[] items = {
+                "Change voice",
+                "Speed, now " + VoiceActivity.trim(AppSettings.rate(this)) + "x",
+                marked ? "Remove bookmark from this page" : "Bookmark this page",
+                "Go to a bookmark"};
+        new AlertDialog.Builder(this)
+                .setTitle("More options")
+                .setItems(items, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int which) {
+                        if (which == 0) startActivity(new android.content.Intent(ReaderActivity.this, VoiceActivity.class));
+                        else if (which == 1) showSpeedDialog();
+                        else if (which == 2) toggleBookmark();
+                        else showBookmarks();
+                    }
+                })
+                .setNegativeButton("Close", null)
+                .show();
+    }
+
+    private void showSpeedDialog() {
+        // Quick presets first, then every step from 0.5x to 3x.
+        final List<Float> values = new ArrayList<Float>();
+        List<String> labels = new ArrayList<String>();
+        float[] quick = {1.0f, 1.5f, 2.0f};
+        for (float q : quick) { values.add(q); labels.add("Quick: " + VoiceActivity.trim(q) + "x"); }
+        for (float v = AppSettings.RATE_MIN; v <= AppSettings.RATE_MAX + 0.001f; v += AppSettings.RATE_STEP) {
+            values.add(v);
+            labels.add(VoiceActivity.trim(v) + "x");
+        }
+        float cur = AppSettings.rate(this);
+        int checked = -1;
+        for (int i = 3; i < values.size(); i++) if (Math.abs(values.get(i) - cur) < 0.01f) checked = i;
+        new AlertDialog.Builder(this)
+                .setTitle("Speed, now " + VoiceActivity.trim(cur) + "x")
+                .setSingleChoiceItems(labels.toArray(new String[0]), checked, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int which) {
+                        d.dismiss();
+                        AppSettings.setRate(ReaderActivity.this, values.get(which));
+                        announce("Speed " + VoiceActivity.trim(AppSettings.rate(ReaderActivity.this)) + "x");
+                        boolean was = speaking;
+                        refreshTts();
+                        if (was) announce("Speed changed. Press Read aloud to continue.");
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private java.util.TreeSet<Integer> bookmarks() {
+        java.util.TreeSet<Integer> set = new java.util.TreeSet<Integer>();
+        if (docKey.isEmpty()) return set;
+        String s = getSharedPreferences("reader_bookmarks", MODE_PRIVATE).getString(docKey, "");
+        for (String p : s.split(",")) {
+            try { if (!p.isEmpty()) set.add(Integer.parseInt(p)); } catch (NumberFormatException ignored) {}
+        }
+        return set;
+    }
+
+    private void saveBookmarks(java.util.TreeSet<Integer> set) {
+        StringBuilder sb = new StringBuilder();
+        for (int p : set) { if (sb.length() > 0) sb.append(','); sb.append(p); }
+        getSharedPreferences("reader_bookmarks", MODE_PRIVATE).edit().putString(docKey, sb.toString()).apply();
+    }
+
+    private void toggleBookmark() {
+        if (docKey.isEmpty() || doc == null) { announce("The book is still opening."); return; }
+        java.util.TreeSet<Integer> set = bookmarks();
+        if (set.contains(currentPage)) {
+            set.remove(currentPage);
+            announce("Bookmark removed from page " + (currentPage + 1));
+        } else {
+            set.add(currentPage);
+            announce("Page " + (currentPage + 1) + " bookmarked");
+        }
+        saveBookmarks(set);
+    }
+
+    private void showBookmarks() {
+        final java.util.TreeSet<Integer> set = bookmarks();
+        if (set.isEmpty()) { announce("There are no bookmarks in this book yet."); return; }
+        final List<Integer> pages = new ArrayList<Integer>(set);
+        String[] labels = new String[pages.size()];
+        for (int i = 0; i < labels.length; i++) labels[i] = "Page " + (pages.get(i) + 1);
+        new AlertDialog.Builder(this)
+                .setTitle("Bookmarks")
+                .setItems(labels, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int which) { goToPage(pages.get(which), true); }
+                })
+                .setNegativeButton("Close", null)
+                .show();
     }
 
     // ------------------------------------------------------------ sound

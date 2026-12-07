@@ -318,7 +318,7 @@ public class DocumentConverterActivity extends Activity {
                     if (!dir.exists()) dir.mkdirs();
                     File[] old = dir.listFiles();
                     if (old != null) for (File o : old) o.delete();
-                    String safe = title.replaceAll("[\\\\/:*?\"<>|\\n\\r]", "_").trim();
+                    String safe = Library.cleanTitle(title);
                     if (safe.isEmpty()) safe = "document";
                     final File out = new File(dir, safe + "." + target);
                     String note = "";

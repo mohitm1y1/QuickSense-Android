@@ -17,7 +17,7 @@ public final class AppSettings {
 
     private static final String PREFS = "qs_settings";
     public static final int THEME_SYSTEM = 0, THEME_LIGHT = 1, THEME_DARK = 2;
-    public static final float RATE_MIN = 0.5f, RATE_MAX = 2.5f, RATE_STEP = 0.25f;
+    public static final float RATE_MIN = 0.5f, RATE_MAX = 3.0f, RATE_STEP = 0.25f;
 
     private static SharedPreferences sp(Context c) { return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
 
@@ -26,6 +26,13 @@ public final class AppSettings {
 
     public static String engine(Context c) { return sp(c).getString("engine", ""); }
     public static void setEngine(Context c, String pkg) { sp(c).edit().putString("engine", pkg == null ? "" : pkg).apply(); }
+
+    /** The chosen voice name for the chosen engine, or "" for automatic (by language). */
+    public static String voice(Context c) { return sp(c).getString("voice:" + engine(c), ""); }
+    public static void setVoice(Context c, String name) { sp(c).edit().putString("voice:" + engine(c), name == null ? "" : name).apply(); }
+
+    /** One line that changes whenever a speech setting changes. */
+    public static String ttsSignature(Context c) { return engine(c) + "|" + voice(c) + "|" + rate(c) + "|" + pitch(c); }
 
     public static float rate(Context c) { return sp(c).getFloat("rate", 1.0f); }
     public static void setRate(Context c, float r) {
@@ -103,11 +110,30 @@ public final class AppSettings {
         TextToSpeech.OnInitListener wrap = new TextToSpeech.OnInitListener() {
             @Override
             public void onInit(int status) {
-                if (status == TextToSpeech.SUCCESS && h[0] != null) { h[0].setSpeechRate(rate(c)); h[0].setPitch(pitch(c)); }
+                if (status == TextToSpeech.SUCCESS && h[0] != null) {
+                    h[0].setSpeechRate(rate(c));
+                    h[0].setPitch(pitch(c));
+                    applyVoice(c, h[0]);
+                }
                 l.onInit(status);
             }
         };
         h[0] = ok ? new TextToSpeech(c, wrap, pkg) : new TextToSpeech(c, wrap);
         return h[0];
+    }
+
+    /** Sets the saved voice on this engine, if it still exists. Returns true when a voice was set. */
+    public static boolean applyVoice(Context c, TextToSpeech t) {
+        String name = voice(c);
+        if (name.isEmpty()) return false;
+        try {
+            java.util.Set<android.speech.tts.Voice> vs = t.getVoices();
+            if (vs == null) return false;
+            for (android.speech.tts.Voice v : vs) {
+                if (v.getName().equals(name)) return t.setVoice(v) == TextToSpeech.SUCCESS;
+            }
+        } catch (Exception ignored) {
+        }
+        return false;
     }
 }

@@ -161,7 +161,7 @@ public class LibraryActivity extends Activity {
             java.io.File[] old = dir.listFiles();
             if (old != null) for (java.io.File f : old) f.delete();
             dir.mkdirs();
-            String safe = bk.title.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_").trim();
+            String safe = Library.cleanTitle(bk.title);
             if (safe.isEmpty()) safe = "book";
             java.io.File out = new java.io.File(dir, safe + "." + bk.ext);
             java.io.InputStream in = new java.io.FileInputStream(bk.file(this));

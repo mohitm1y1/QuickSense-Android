@@ -74,8 +74,8 @@ public class AddToLibraryActivity extends Activity {
         add.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                final String tt = title.getText().toString().trim();
-                if (tt.isEmpty()) {
+                final String tt = Library.cleanTitle(title.getText().toString().trim().isEmpty() ? "" : title.getText().toString());
+                if (title.getText().toString().trim().isEmpty()) {
                     status.setText("Please type a book title.");
                     return;
                 }
