@@ -107,6 +107,15 @@ public class SettingsActivity extends Activity {
         });
         body.addView(mg);
 
+        if (TelemetryBackend.AVAILABLE) {
+            body.addView(sw("Send anonymous usage counts and crash reports", Telemetry.enabled(this), new CompoundButton.OnCheckedChangeListener() {
+                @Override
+                public void onCheckedChanged(CompoundButton c, boolean on) {
+                    Telemetry.setEnabled(SettingsActivity.this, on);
+                    status.setText(on ? "Usage counts and crash reports are on. No names or content are sent." : "Usage counts and crash reports are off.");
+                }
+            }));
+        }
         body.addView(sw("Volume keys turn pages", rv.getBoolean("volume_keys", false), new CompoundButton.OnCheckedChangeListener() {
             @Override
             public void onCheckedChanged(CompoundButton c, boolean on) { rv.edit().putBoolean("volume_keys", on).apply(); status.setText(on ? "Volume keys will turn pages in the reader." : "Volume keys back to normal."); }

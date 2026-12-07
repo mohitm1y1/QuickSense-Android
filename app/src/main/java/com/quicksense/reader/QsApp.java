@@ -13,6 +13,7 @@ public class QsApp extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
+        Telemetry.init(this);
         if (Build.VERSION.SDK_INT < 35) return;
         registerActivityLifecycleCallbacks(new ActivityLifecycleCallbacks() {
             @Override public void onActivityCreated(Activity a, Bundle b) {}

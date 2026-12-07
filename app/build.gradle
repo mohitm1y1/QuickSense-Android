@@ -1,4 +1,11 @@
 plugins { id 'com.android.application' }
+// Firebase is used only when a google-services.json from your own Firebase project is placed in this folder (app/).
+// Without it the app builds with no Firebase at all and collects nothing.
+def hasFirebase = file('google-services.json').exists()
+if (hasFirebase) {
+    apply plugin: 'com.google.gms.google-services'
+    apply plugin: 'com.google.firebase.crashlytics'
+}
 android {
     namespace 'com.quicksense.reader'
     compileSdk 36
@@ -6,8 +13,8 @@ android {
         applicationId 'com.quicksense.reader'
         minSdk 26
         targetSdk 36
-        versionCode 25
-        versionName '1.9.0'
+        versionCode 26
+        versionName '2.0.0'
         ndk { abiFilters 'arm64-v8a' }
     }
     // Signing: put your own keystore at keys/quicksense.keystore and pass
@@ -42,10 +49,18 @@ android {
         jniLibs { useLegacyPackaging = true }
         resources { excludes += ['org/bouncycastle/pqc/**/*.properties', 'assets/com/tom_roush/fontbox/resources/cmap/**'] }
     }
+    sourceSets {
+        main.java.srcDirs += (hasFirebase ? 'src/firebase/java' : 'src/nofirebase/java')
+    }
     lint { checkReleaseBuilds false; abortOnError false }
     compileOptions { sourceCompatibility JavaVersion.VERSION_1_8; targetCompatibility JavaVersion.VERSION_1_8 }
 }
 dependencies {
+    if (hasFirebase) {
+        implementation platform('com.google.firebase:firebase-bom:33.7.0')
+        implementation 'com.google.firebase:firebase-analytics'
+        implementation 'com.google.firebase:firebase-crashlytics'
+    }
     implementation 'com.tom-roush:pdfbox-android:2.0.27.0'
     implementation 'com.google.mlkit:text-recognition-devanagari:16.0.1'
     implementation 'com.google.mlkit:image-labeling:17.0.8'

@@ -8,3 +8,4 @@ captures/
 *.jks
 keys/
 *.apk
+app/google-services.json

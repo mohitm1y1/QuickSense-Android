@@ -35,6 +35,7 @@ public class MainActivity extends Activity {
         body.addView(Ui.bigButton(this, "My Player", "My Player", 0xFF00695C));
         body.addView(Ui.bigButton(this, "Reminders", "Reminders", 0xFF4527A0));
         body.addView(Ui.bigButton(this, "More options", "More options", 0xFF546E7A));
+        if (b == null) Telemetry.askIfNeeded(this);
         if (b == null) new Thread(new Runnable() { @Override public void run() { Library.cleanCache(MainActivity.this); } }).start();
         if (b == null && !startChecked) {
             startChecked = true;
@@ -84,7 +85,11 @@ public class MainActivity extends Activity {
     private void click(View v, final Intent i) {
         v.setOnClickListener(new View.OnClickListener() {
             @Override
-            public void onClick(View x) { startActivity(i); }
+            public void onClick(View x) {
+                CharSequence n = x.getContentDescription();
+                Telemetry.feature(MainActivity.this, n == null ? "unknown" : n.toString());
+                startActivity(i);
+            }
         });
     }
 }
