@@ -19,6 +19,7 @@ import java.io.InputStream;
 public class DocReaderActivity extends Activity {
 
     private static final int REQ_OPEN = 1;
+    private static final long MAX_COPY = 300L * 1024 * 1024;
     private TextView statusText;
 
     @Override
@@ -27,6 +28,7 @@ public class DocReaderActivity extends Activity {
         super.onCreate(savedInstanceState);
         PDFBoxResourceLoader.init(getApplicationContext());
         setContentView(R.layout.activity_docreader);
+        Ui.attachBar(this);
         statusText = findViewById(R.id.statusText);
         Button openButton = findViewById(R.id.openButton);
         openButton.setOnClickListener(new View.OnClickListener() {
@@ -60,6 +62,18 @@ public class DocReaderActivity extends Activity {
         handleIncoming(intent);
     }
 
+    /** file:// is only accepted for shared storage, never for this app's own private folders. */
+    private boolean fileUriAllowed(Uri uri) {
+        try {
+            String p = new File(uri.getPath()).getCanonicalPath();
+            String own = getApplicationInfo().dataDir;
+            if (p.startsWith(own) || p.contains("/Android/data/" + getPackageName())) return false;
+            return p.startsWith("/storage/") || p.startsWith("/sdcard/") || p.startsWith("/mnt/");
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     private void handleIncoming(Intent intent) {
         if (intent == null) return;
         String action = intent.getAction();
@@ -67,6 +81,10 @@ public class DocReaderActivity extends Activity {
         String mime = intent.getType();
         if (Intent.ACTION_VIEW.equals(action)) {
             uri = intent.getData();
+            if (uri != null && "file".equals(uri.getScheme()) && !fileUriAllowed(uri)) {
+                statusText.setText("That file could not be opened from here. Use Open document instead.");
+                return;
+            }
         } else if (Intent.ACTION_SEND.equals(action)) {
             uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
             if (uri == null) {
@@ -91,12 +109,25 @@ public class DocReaderActivity extends Activity {
         openUri(data.getData(), null);
     }
 
+    /** Opened copies live in the app's own files folder, not the cache, so the phone cannot clear a book while it is being read.
+     *  Only copies older than a week are removed, and the newest five are always kept. */
+    private File booksDir() {
+        File d = new File(getFilesDir(), "open_books");
+        d.mkdirs();
+        return d;
+    }
+
     private void cleanOldCopies() {
-        File[] old = getCacheDir().listFiles();
+        File[] old = booksDir().listFiles();
         if (old == null) return;
-        for (File f : old) {
-            if (f.getName().startsWith("book-") || f.getName().startsWith("current-book")) f.delete();
-        }
+        java.util.Arrays.sort(old, new java.util.Comparator<File>() {
+            @Override public int compare(File x, File y) { return Long.compare(y.lastModified(), x.lastModified()); }
+        });
+        long week = System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000;
+        for (int i = 5; i < old.length; i++) if (old[i].lastModified() < week) old[i].delete();
+        // Copies left in the cache by older versions.
+        File[] c = getCacheDir().listFiles();
+        if (c != null) for (File f : c) if (f.getName().startsWith("current-book")) f.delete();
     }
 
     private void openSharedText(final String text) {
@@ -106,7 +137,7 @@ public class DocReaderActivity extends Activity {
             public void run() {
                 try {
                     cleanOldCopies();
-                    File out = new File(getCacheDir(), "book-" + System.currentTimeMillis() + ".txt");
+                    File out = new File(booksDir(), "book-" + System.currentTimeMillis() + ".txt");
                     FileOutputStream fos = new FileOutputStream(out);
                     fos.write(text.getBytes("UTF-8"));
                     fos.close();
@@ -133,13 +164,18 @@ public class DocReaderActivity extends Activity {
             public void run() {
                 try {
                     cleanOldCopies();
-                    File out = new File(getCacheDir(), "book-" + System.currentTimeMillis() + "." + type);
+                    File out = new File(booksDir(), "book-" + System.currentTimeMillis() + "." + type);
                     InputStream in = getContentResolver().openInputStream(uri);
                     if (in == null) throw new Exception("no stream");
                     FileOutputStream fos = new FileOutputStream(out);
                     byte[] buf = new byte[65536];
                     int n;
-                    while ((n = in.read(buf)) > 0) fos.write(buf, 0, n);
+                    long copied = 0;
+                    while ((n = in.read(buf)) > 0) {
+                        copied += n;
+                        if (copied > MAX_COPY) { fos.close(); in.close(); out.delete(); showStatus("This file is too large to open. The limit is 300 MB."); return; }
+                        fos.write(buf, 0, n);
+                    }
                     fos.close();
                     in.close();
                     startReader(out, betterName(name, out, type), type);

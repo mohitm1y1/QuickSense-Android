@@ -1,0 +1,159 @@
+package com.quicksense.reader;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.DialogInterface;
+import android.content.Intent;
+import android.os.Bundle;
+import android.text.InputType;
+import android.view.View;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import java.util.List;
+
+/** Notepad, first screen: the categories. */
+public class NotepadActivity extends Activity {
+    private LinearLayout listBox;
+    private TextView status;
+
+    @Override
+    protected void onCreate(Bundle b) {
+        AppSettings.applyTheme(this);
+        super.onCreate(b);
+        LinearLayout body = Ui.page(this, "Notepad", "Plain text notes, kept in categories on this phone. "
+                + "Add a category and open it. Add a note with a title and text. Open a note to read, edit, share, export or delete it. "
+                + "Each category and note has a More options button for rename, edit and delete. "
+                + "Example: a Shopping category with one note for each planned trip. Deleting cannot be undone.");
+        Button add = Ui.bigButton(this, "Add category", "Add category", 0xFF2E7D32);
+        body.addView(add);
+        status = Ui.text(this, "", 18, true);
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        body.addView(status);
+        TextView head = Ui.text(this, "Categories", 22, true);
+        head.setTypeface(null, android.graphics.Typeface.BOLD);
+        head.setAccessibilityHeading(true);
+        body.addView(head);
+        listBox = new LinearLayout(this);
+        listBox.setOrientation(LinearLayout.VERTICAL);
+        body.addView(listBox);
+        add.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { askName("New category", "", null); }
+        });
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        render();
+    }
+
+    private void render() {
+        listBox.removeAllViews();
+        final List<NotepadStore.Category> cats = NotepadStore.load(this);
+        if (cats.isEmpty()) {
+            listBox.addView(Ui.text(this, "No categories yet. Press Add category.", 18, true));
+            return;
+        }
+        float d = getResources().getDisplayMetrics().density;
+        for (final NotepadStore.Category c : cats) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setPadding(0, Math.round(8 * d), 0, Math.round(8 * d));
+            TextView tv = Ui.text(this, c.name + "\n" + c.notes.size() + (c.notes.size() == 1 ? " note" : " notes"), 20, true);
+            tv.setClickable(true);
+            tv.setContentDescription(c.name + ", " + c.notes.size() + (c.notes.size() == 1 ? " note" : " notes") + ". Double tap to open");
+            tv.setMinHeight(Math.round(64 * d));
+            tv.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            row.addView(tv, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            Button more = Ui.bigButton(this, "More options", "More options for " + c.name, 0xFF546E7A);
+            more.setTextSize(16);
+            more.setMinHeight(Math.round(56 * d));
+            more.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+            row.addView(more);
+            listBox.addView(row);
+            tv.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    Intent i = new Intent(NotepadActivity.this, NotesActivity.class);
+                    i.putExtra("cat", c.id);
+                    startActivity(i);
+                }
+            });
+            more.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) { options(c); }
+            });
+        }
+    }
+
+    private void options(final NotepadStore.Category c) {
+        String[] items = {"Open", "Rename", "Delete"};
+        new AlertDialog.Builder(this).setTitle(c.name).setItems(items, new DialogInterface.OnClickListener() {
+            @Override
+            public void onClick(DialogInterface dlg, int which) {
+                if (which == 0) {
+                    Intent i = new Intent(NotepadActivity.this, NotesActivity.class);
+                    i.putExtra("cat", c.id);
+                    startActivity(i);
+                } else if (which == 1) askName("Rename category", c.name, c.id);
+                else confirmDelete(c);
+            }
+        }).setNegativeButton("Cancel", null).show();
+    }
+
+    private void askName(String title, String current, final String id) {
+        final EditText et = new EditText(this);
+        et.setText(current);
+        et.setSelectAllOnFocus(true);
+        et.setSingleLine(true);
+        et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        et.setContentDescription("Category name");
+        new AlertDialog.Builder(this).setTitle(title).setView(et)
+                .setPositiveButton("OK", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dlg, int w) {
+                        String n = et.getText().toString().trim();
+                        if (n.isEmpty()) { status.setText("The name is empty. Nothing was changed."); return; }
+                        List<NotepadStore.Category> cats = NotepadStore.load(NotepadActivity.this);
+                        for (NotepadStore.Category x : cats) {
+                            if (x.name.equalsIgnoreCase(n) && (id == null || !x.id.equals(id))) {
+                                status.setText("A category named " + n + " already exists.");
+                                return;
+                            }
+                        }
+                        if (id == null) {
+                            NotepadStore.Category c = new NotepadStore.Category();
+                            c.id = NotepadStore.newId();
+                            c.name = n;
+                            cats.add(c);
+                            status.setText(NotepadStore.save(NotepadActivity.this, cats) ? "Category " + n + " added." : "Could not save.");
+                        } else {
+                            NotepadStore.Category c = NotepadStore.find(cats, id);
+                            if (c != null) c.name = n;
+                            status.setText(NotepadStore.save(NotepadActivity.this, cats) ? "Renamed to " + n + "." : "Could not save.");
+                        }
+                        render();
+                    }
+                }).setNegativeButton("Cancel", null).show();
+    }
+
+    private void confirmDelete(final NotepadStore.Category c) {
+        String msg = c.notes.isEmpty() ? "This category will be deleted. This cannot be undone."
+                : "This category and its " + c.notes.size() + (c.notes.size() == 1 ? " note" : " notes") + " will be deleted. This cannot be undone.";
+        new AlertDialog.Builder(this).setTitle("Delete " + c.name + "?").setMessage(msg)
+                .setPositiveButton("Delete", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dlg, int w) {
+                        List<NotepadStore.Category> cats = NotepadStore.load(NotepadActivity.this);
+                        NotepadStore.Category x = NotepadStore.find(cats, c.id);
+                        if (x != null) cats.remove(x);
+                        status.setText(NotepadStore.save(NotepadActivity.this, cats) ? "Deleted " + c.name + "." : "Could not save.");
+                        render();
+                    }
+                }).setNegativeButton("Cancel", null).show();
+    }
+}

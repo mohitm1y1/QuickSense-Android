@@ -39,6 +39,18 @@ public class LibraryActivity extends Activity {
             public void onClick(View v) { showSortDialog(); }
         });
         root.addView(sortButton);
+        search = new android.widget.EditText(this);
+        search.setHint("Search books");
+        search.setContentDescription("Search books, edit box");
+        search.setSingleLine(true);
+        search.setTextSize(20);
+        search.setMinHeight(Math.round(56 * d));
+        search.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence c, int a, int b2, int d2) {}
+            @Override public void onTextChanged(CharSequence c, int a, int b2, int d2) {}
+            @Override public void afterTextChanged(android.text.Editable e) { refresh(); }
+        });
+        root.addView(search);
         status = new TextView(this);
         status.setTextSize(18);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -46,10 +58,13 @@ public class LibraryActivity extends Activity {
         ScrollView sv = new ScrollView(this);
         list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
+        sv.setContentDescription("Your books");
+        list.setContentDescription("Your books");
         sv.addView(list);
         root.addView(sv, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT));
         setContentView(root);
+        Ui.attachBar(this);
     }
 
     @Override
@@ -76,17 +91,28 @@ public class LibraryActivity extends Activity {
                 .show();
     }
 
+    private android.widget.EditText search;
+
     private void refresh() {
         list.removeAllViews();
         final List<Library.Book> books = Library.list(this);
         Library.sort(books, sortMode());
+        final int total = books.size();
+        String q = search == null ? "" : search.getText().toString().trim().toLowerCase();
+        if (!q.isEmpty()) {
+            for (int i = books.size() - 1; i >= 0; i--) if (!books.get(i).title.toLowerCase().contains(q)) books.remove(i);
+        }
         sortButton.setText("Sort: " + Library.SORT_NAMES[sortMode()]);
         sortButton.setContentDescription("Sort books. Now sorted by " + Library.SORT_NAMES[sortMode()]);
-        if (books.isEmpty()) {
+        if (total == 0) {
             status.setText("Your library is empty. Open a book and use Add to library.");
             return;
         }
-        status.setText(books.size() == 1 ? "1 book" : books.size() + " books");
+        if (books.isEmpty()) {
+            status.setText("No book matches that search.");
+            return;
+        }
+        status.setText(!q.isEmpty() ? books.size() + " of " + total + " books" : (books.size() == 1 ? "1 book" : books.size() + " books"));
         float d = getResources().getDisplayMetrics().density;
         int pad = Math.round(8 * d);
         for (final Library.Book bk : books) {
@@ -161,7 +187,7 @@ public class LibraryActivity extends Activity {
             java.io.File[] old = dir.listFiles();
             if (old != null) for (java.io.File f : old) f.delete();
             dir.mkdirs();
-            String safe = bk.title.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_").trim();
+            String safe = Library.cleanTitle(bk.title);
             if (safe.isEmpty()) safe = "book";
             java.io.File out = new java.io.File(dir, safe + "." + bk.ext);
             java.io.InputStream in = new java.io.FileInputStream(bk.file(this));

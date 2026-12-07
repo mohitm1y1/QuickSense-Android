@@ -113,4 +113,86 @@ public final class DocMeta {
         in.close();
         return o.toString("UTF-8");
     }
+
+    /** {created, modified} from the document's own metadata, or "Not available". */
+    public static String[] dates(File f, String type) {
+        String c = "Not available", m = "Not available";
+        try {
+            if ("pdf".equals(type)) {
+                PDDocument d = PDDocument.load(f);
+                try {
+                    java.util.Calendar a = d.getDocumentInformation().getCreationDate();
+                    java.util.Calendar b = d.getDocumentInformation().getModificationDate();
+                    if (a != null) c = fmt(a.getTime());
+                    if (b != null) m = fmt(b.getTime());
+                } finally {
+                    d.close();
+                }
+            } else if ("docx".equals(type)) {
+                ZipFile z = new ZipFile(f);
+                try {
+                    ZipEntry e = z.getEntry("docProps/core.xml");
+                    if (e != null && e.getSize() < 1000000) {
+                        String x = new String(readBytes(z.getInputStream(e)), "UTF-8");
+                        String a = tag(x, "dcterms:created"), b = tag(x, "dcterms:modified");
+                        if (a != null) c = iso(a);
+                        if (b != null) m = iso(b);
+                    }
+                } finally {
+                    z.close();
+                }
+            } else if ("epub".equals(type)) {
+                ZipFile z = new ZipFile(f);
+                try {
+                    ZipEntry ce = z.getEntry("META-INF/container.xml");
+                    if (ce != null) {
+                        String cx = new String(readBytes(z.getInputStream(ce)), "UTF-8");
+                        Matcher mm = Pattern.compile("full-path=\"([^\"]+)\"").matcher(cx);
+                        if (mm.find()) {
+                            ZipEntry oe = z.getEntry(mm.group(1));
+                            if (oe != null && oe.getSize() < 2000000) {
+                                String ox = new String(readBytes(z.getInputStream(oe)), "UTF-8");
+                                String a = tag(ox, "dc:date");
+                                if (a != null) c = iso(a);
+                            }
+                        }
+                    }
+                } finally {
+                    z.close();
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return new String[] {c, m};
+    }
+
+    private static byte[] readBytes(InputStream in) throws Exception {
+        java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int n;
+        try { while ((n = in.read(buf)) > 0) o.write(buf, 0, n); } finally { in.close(); }
+        return o.toByteArray();
+    }
+
+    private static String tag(String xml, String name) {
+        Matcher m = Pattern.compile("<" + Pattern.quote(name) + "[^>]*>([^<]+)</" + Pattern.quote(name) + ">").matcher(xml);
+        return m.find() ? m.group(1).trim() : null;
+    }
+
+    private static String fmt(java.util.Date d) {
+        return java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(d);
+    }
+
+    private static String iso(String s) {
+        String[] pats = {"yyyy-MM-dd'T'HH:mm:ss'Z'", "yyyy-MM-dd'T'HH:mm:ssXXX", "yyyy-MM-dd"};
+        for (String p : pats) {
+            try {
+                java.text.SimpleDateFormat f = new java.text.SimpleDateFormat(p, java.util.Locale.US);
+                if (p.endsWith("'Z'")) f.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+                return fmt(f.parse(s));
+            } catch (Exception ignored) {
+            }
+        }
+        return s;
+    }
 }

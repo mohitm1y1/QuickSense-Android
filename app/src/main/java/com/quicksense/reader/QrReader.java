@@ -37,6 +37,27 @@ final class QrReader {
         return null;
     }
 
+    /** The raw text of the first code in the picture, or null. */
+    static String rawText(Bitmap bmp) {
+        Result r = null;
+        try {
+            r = tryDecode(bmp);
+            if (r == null) {
+                int max = Math.max(bmp.getWidth(), bmp.getHeight());
+                float[] scales = max > 1200 ? new float[] {0.5f, 0.3f} : new float[] {2f};
+                for (float sc : scales) {
+                    if (r != null) break;
+                    Bitmap s = Bitmap.createScaledBitmap(bmp, Math.max(50, Math.round(bmp.getWidth() * sc)),
+                            Math.max(50, Math.round(bmp.getHeight() * sc)), true);
+                    r = tryDecode(s);
+                    s.recycle();
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return r == null || r.getText() == null ? null : r.getText();
+    }
+
     /** A sentence describing the code, or null when there is none. */
     static String describe(Bitmap bmp) {
         Result r = null;

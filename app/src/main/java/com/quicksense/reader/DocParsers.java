@@ -19,6 +19,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -96,15 +97,35 @@ public final class DocParsers {
 
     // ---------------------------------------------------------------- shared zip/xml helpers
 
+    /** Limits against zip bombs: one part, all parts together, and number of parts. */
+    private static final long MAX_ENTRY = 40L * 1024 * 1024, MAX_TOTAL = 200L * 1024 * 1024;
+    private static final int MAX_ENTRIES = 20000;
+    private static final ThreadLocal<long[]> TOTAL = new ThreadLocal<long[]>() {
+        @Override protected long[] initialValue() { return new long[1]; }
+    };
+
+    private static void startZip(ZipFile zip) throws Exception {
+        TOTAL.get()[0] = 0;
+        if (zip.size() > MAX_ENTRIES) throw new Exception("This document has too many parts.");
+    }
+
     private static byte[] readEntry(ZipFile zip, String name) throws Exception {
         ZipEntry e = zip.getEntry(name);
         if (e == null) return null;
+        if (e.getSize() > MAX_ENTRY) throw new Exception("This document has a part that is too large.");
         InputStream in = zip.getInputStream(e);
         try {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             byte[] buf = new byte[32768];
             int n;
-            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            long[] total = TOTAL.get();
+            long mine = 0;
+            while ((n = in.read(buf)) > 0) {
+                mine += n;
+                total[0] += n;
+                if (mine > MAX_ENTRY || total[0] > MAX_TOTAL) throw new Exception("This document is too large to open safely.");
+                out.write(buf, 0, n);
+            }
             return out.toByteArray();
         } finally {
             in.close();
@@ -112,6 +133,9 @@ public final class DocParsers {
     }
 
     private static Document parseXml(byte[] data) throws Exception {
+        // Documents with a DOCTYPE or entity declaration are refused (Android's parser may ignore the feature flag below).
+        String head = new String(data, 0, Math.min(data.length, 8192), Charset.forName("ISO-8859-1")).toUpperCase(Locale.ROOT);
+        if (head.contains("<!DOCTYPE") || head.contains("<!ENTITY")) throw new Exception("Unsafe XML: DOCTYPE is not allowed.");
         DocumentBuilderFactory f = DocumentBuilderFactory.newInstance();
         f.setNamespaceAware(false);
         try { f.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false); } catch (Exception ignored) {}
@@ -453,6 +477,7 @@ public final class DocParsers {
     public static List<String> docxBlocks(File file) throws Exception {
         ZipFile zip = new ZipFile(file);
         try {
+            startZip(zip);
             byte[] xml = readEntry(zip, "word/document.xml");
             if (xml == null) throw new Exception("Not a Word document");
             Docx ctx = new Docx();
@@ -710,18 +735,34 @@ public final class DocParsers {
         blocks.add(t.startsWith("<") ? t : "<p>" + t + "</p>");
     }
 
+    /** EPUB 3 package files often start with a plain DOCTYPE html. Remove only that simple form (no [ ] declarations, so entities stay refused). */
+    static byte[] stripSimpleDoctype(byte[] data) {
+        try {
+            int n = Math.min(data.length, 8192);
+            String head = new String(data, 0, n, Charset.forName("ISO-8859-1"));
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?i)<!DOCTYPE[^>\\[]*>").matcher(head);
+            if (!m.find()) return data;
+            if (head.toUpperCase(Locale.ROOT).contains("<!ENTITY")) return data;
+            byte[] out = new byte[data.length - (m.end() - m.start())];
+            System.arraycopy(data, 0, out, 0, m.start());
+            System.arraycopy(data, m.end(), out, m.start(), data.length - m.end());
+            return out;
+        } catch (Exception e) { return data; }
+    }
+
     public static List<String> epubBlocks(File file) throws Exception {
         ZipFile zip = new ZipFile(file);
         try {
+            startZip(zip);
             byte[] container = readEntry(zip, "META-INF/container.xml");
             if (container == null) throw new Exception("Not an EPUB");
-            Document cd = parseXml(container);
+            Document cd = parseXml(stripSimpleDoctype(container));
             NodeList roots = cd.getElementsByTagName("rootfile");
             if (roots.getLength() == 0) throw new Exception("EPUB has no package file");
             String opfPath = ((Element) roots.item(0)).getAttribute("full-path");
             byte[] opfBytes = readEntry(zip, opfPath);
             if (opfBytes == null) throw new Exception("EPUB package file missing");
-            Document opf = parseXml(opfBytes);
+            Document opf = parseXml(stripSimpleDoctype(opfBytes));
             String baseDir = opfPath.contains("/") ? opfPath.substring(0, opfPath.lastIndexOf('/')) : "";
             Map<String, String> manifest = new HashMap<String, String>();
             Map<String, Fmt> css = new HashMap<String, Fmt>();

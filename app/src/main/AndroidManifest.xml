@@ -1,13 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:tools="http://schemas.android.com/tools" xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
     <queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>
+    <uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove" />
     <application
+        android:name=".QsApp"
         android:label="@string/app_name"
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:extractNativeLibs="true"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
-        <activity android:name=".MainActivity" android:exported="true"
+        <meta-data android:name="firebase_analytics_collection_enabled" android:value="false" />
+        <meta-data android:name="firebase_crashlytics_collection_enabled" android:value="false" />
+        <meta-data android:name="google_analytics_adid_collection_enabled" android:value="false" />
+        <meta-data android:name="google_analytics_ssaid_collection_enabled" android:value="false" />
+        <meta-data android:name="google_analytics_default_allow_ad_personalization_signals" android:value="false" />
+        <activity android:name=".MainActivity" android:exported="true" android:alwaysRetainTaskState="true"
             android:label="QuickSense">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -15,12 +37,11 @@
             </intent-filter>
         </activity>
         <activity android:name=".DocReaderActivity" android:exported="true"
-            android:label="QuickSense" android:launchMode="singleTask">
+            android:label="QuickSense" android:launchMode="singleTask" android:alwaysRetainTaskState="true">
             <!-- Open with: known document types, content:// and file:// -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="content" />
                 <data android:scheme="file" />
                 <data android:mimeType="application/pdf" />
@@ -32,7 +53,6 @@
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="content" android:host="*" android:mimeType="application/octet-stream" android:pathPattern=".*\\.epub" />
                 <data android:scheme="content" android:host="*" android:mimeType="application/octet-stream" android:pathPattern=".*\\..*\\.epub" />
                 <data android:scheme="content" android:host="*" android:mimeType="application/octet-stream" android:pathPattern=".*\\..*\\..*\\.epub" />
@@ -77,7 +97,6 @@
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="content" android:host="*" android:mimeType="*/*" android:pathPattern=".*\\.epub" />
                 <data android:scheme="content" android:host="*" android:mimeType="*/*" android:pathPattern=".*\\..*\\.epub" />
                 <data android:scheme="content" android:host="*" android:mimeType="*/*" android:pathPattern=".*\\..*\\..*\\.epub" />
@@ -123,7 +142,6 @@
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="content" android:host="*" android:pathPattern=".*\\.epub" />
                 <data android:scheme="content" android:host="*" android:pathPattern=".*\\..*\\.epub" />
                 <data android:scheme="content" android:host="*" android:pathPattern=".*\\..*\\..*\\.epub" />
@@ -183,10 +201,60 @@
                 <data android:mimeType="image/*" />
             </intent-filter>
         </activity>
+        <activity android:name=".PageSoundActivity" android:exported="false" android:label="Choose page sound" />
+        <activity android:name=".LicensesActivity" android:exported="false"/>
+        <activity android:name=".CategoryActivity" android:exported="false"/>
+        <activity android:name=".QrActivity" android:exported="false" android:label="QR Codes" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".UpdateActivity" android:exported="false" android:label="Updates" />
+        <activity android:name=".HelpActivity" android:exported="false" android:label="Help" />
+        <activity android:name=".TextToolsActivity" android:exported="false" android:label="Text Tools" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".TextReaderActivity" android:exported="false" android:label="Text Reader" />
         <activity android:name=".DocumentAnalyzerActivity" android:exported="false" android:label="Document Analyzer" />
+        <activity android:name=".ConverterStartActivity" android:exported="false" android:label="Document Converter" />
+        <activity android:name=".CreatorActivity" android:exported="false" android:label="Document Creator" />
         <activity android:name=".DocumentConverterActivity" android:exported="false" android:label="Document Converter" />
         <activity android:name=".SettingsActivity" android:exported="false" android:label="Settings" />
+        <activity android:name=".VoiceActivity" android:exported="false" android:label="Change voice" />
         <activity android:name=".PlaceholderActivity" android:exported="false" android:label="QuickSense" />
+        <activity android:name=".PdfToolsActivity" android:exported="false" android:label="PDF Tools" />
+        <activity android:name=".PdfToolActivity" android:exported="false" android:label="PDF Tools" />
+        <activity android:name=".LinkSaverActivity" android:exported="false" android:label="Link Saver" />
+        <activity android:name=".UnitConverterActivity" android:exported="false" android:label="Unit Converter" />
+        <activity android:name=".ScannerActivity" android:exported="false" android:label="Scanner" android:screenOrientation="portrait" />
+        <activity android:name=".ColorActivity" android:exported="false" android:label="Color Identifier" android:screenOrientation="portrait" />
+        <activity android:name=".RecorderActivity" android:exported="false" android:label="Voice Recorder" />
+        <activity android:name=".RecordSetupActivity" android:exported="false"/>
+        <activity android:name=".RecordScreenActivity" android:exported="false" android:label="Recording" android:launchMode="singleTop" />
+        <activity android:name=".RecorderSettingsActivity" android:exported="false" android:label="Recorder settings" />
+        <activity android:name=".RemindersActivity" android:exported="false" android:label="Reminders" />
+        <activity android:name=".MyPlayerActivity" android:exported="false" android:label="My Player" />
+        <activity android:name=".MediaBrowseActivity" android:exported="false" android:label="My Player" />
+        <activity android:name=".PlayerActivity" android:exported="true" android:label="My Player"
+            android:configChanges="orientation|screenSize|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" /><data android:scheme="file" />
+                <data android:mimeType="audio/*" /><data android:mimeType="video/*" /><data android:mimeType="application/ogg" />
+            </intent-filter>
+        </activity>
+        <service android:name=".RecordService" android:exported="false" android:foregroundServiceType="microphone|mediaProjection" />
+        <receiver android:name=".ReminderReceiver" android:exported="false" />
+        <receiver android:name=".BootReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+        <activity android:name=".SelfieActivity" android:exported="false" android:label="Selfie" android:screenOrientation="portrait" />
+        <activity android:name=".NotepadActivity" android:exported="false" android:label="Notepad" />
+        <activity android:name=".NotesActivity" android:exported="false" android:label="Notepad" />
+        <activity android:name=".NoteActivity" android:exported="false" android:label="Notepad" />
+        <activity android:name=".PasswordSaverActivity" android:exported="false" android:label="Password Saver" />
+        <activity android:name=".KnowledgeHubActivity" android:exported="false" android:label="Study Hub" />
+        <activity android:name=".TopicActivity" android:exported="false" android:label="Topic Reader" />
+        <activity android:name=".TranslatorActivity" android:exported="false" android:label="Text Translator" />
         <activity android:name=".MoreActivity" android:exported="false" android:label="More options" />
         <activity android:name=".AboutActivity" android:exported="false" android:label="About us" />
         <activity android:name=".ContactActivity" android:exported="false" android:label="Contact us" />

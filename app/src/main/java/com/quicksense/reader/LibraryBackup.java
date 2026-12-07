@@ -66,33 +66,68 @@ public final class LibraryBackup {
         }
     }
 
+    private static final long MAX_ENTRY = 200L * 1024 * 1024, MAX_TOTAL = 1024L * 1024 * 1024, MAX_INDEX = 4L * 1024 * 1024;
+    private static final int MAX_ENTRIES = 3000;
+
+    private static boolean okExt(String ext) { return ext.equals("pdf") || ext.equals("docx") || ext.equals("txt") || ext.equals("epub"); }
+
     /** Returns {added, alreadyThere}. */
     public static int[] restore(Context c, Uri src) throws Exception {
         File tmp = new File(c.getCacheDir(), "restore");
         deleteDir(tmp);
         tmp.mkdirs();
+        try {
+            return restoreInto(c, src, tmp);
+        } finally {
+            deleteDir(tmp);
+        }
+    }
+
+    private static int[] restoreInto(Context c, Uri src, File tmp) throws Exception {
         String indexJson = null;
         InputStream in = c.getContentResolver().openInputStream(src);
         if (in == null) throw new Exception("no input");
         ZipInputStream z = new ZipInputStream(in);
+        long total = 0;
+        int entries = 0;
         try {
             ZipEntry e;
             while ((e = z.getNextEntry()) != null) {
-                String name = e.getName();
-                if (name.contains("..")) continue;
-                if (name.equals("index.json")) {
+                if (++entries > MAX_ENTRIES) throw new Exception("This backup has too many files.");
+                if (e.isDirectory()) continue;
+                String full = e.getName();
+                // Only the last part of the name is ever used, so nothing can be written outside the folder.
+                String name = full.substring(full.lastIndexOf('/') + 1);
+                if (name.isEmpty() || name.equals("..") || name.indexOf('\\') >= 0 || name.indexOf('\0') >= 0) continue;
+                if (full.equals("index.json")) {
                     java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
                     byte[] buf = new byte[65536];
                     int r;
-                    while ((r = z.read(buf)) > 0) bo.write(buf, 0, r);
+                    while ((r = z.read(buf)) > 0) {
+                        total += r;
+                        if (bo.size() + r > MAX_INDEX || total > MAX_TOTAL) throw new Exception("This backup index is too large.");
+                        bo.write(buf, 0, r);
+                    }
                     indexJson = bo.toString("UTF-8");
-                } else if (name.startsWith("files/") && !e.isDirectory()) {
-                    File out = new File(tmp, name.substring(6));
+                } else if (full.startsWith("files/")) {
+                    int dot = name.lastIndexOf('.');
+                    String ext = dot < 0 ? "" : name.substring(dot + 1).toLowerCase(java.util.Locale.ROOT);
+                    if (!okExt(ext) || !name.matches("[A-Za-z0-9_.\\-]{1,100}")) continue; // checked before anything is written
+                    File out = new File(tmp, name);
                     FileOutputStream fo = new FileOutputStream(out);
-                    byte[] buf = new byte[65536];
-                    int r;
-                    while ((r = z.read(buf)) > 0) fo.write(buf, 0, r);
-                    fo.close();
+                    try {
+                        byte[] buf = new byte[65536];
+                        int r;
+                        long mine = 0;
+                        while ((r = z.read(buf)) > 0) {
+                            mine += r;
+                            total += r;
+                            if (mine > MAX_ENTRY || total > MAX_TOTAL) throw new Exception("This backup is too large.");
+                            fo.write(buf, 0, r);
+                        }
+                    } finally {
+                        fo.close();
+                    }
                 }
             }
         } finally {
@@ -101,6 +136,7 @@ public final class LibraryBackup {
         if (indexJson == null) throw new Exception("not a QuickSense backup");
         JSONObject root = new JSONObject(indexJson);
         JSONArray books = root.getJSONArray("books");
+        if (books.length() > MAX_ENTRIES) throw new Exception("This backup lists too many books.");
         int added = 0, there = 0;
         for (int i = 0; i < books.length(); i++) {
             JSONObject o = books.getJSONObject(i);
@@ -110,8 +146,8 @@ public final class LibraryBackup {
             if (key.isEmpty()) key = Library.sha1(f);
             if (Library.findByKey(c, key) != null) { there++; continue; }
             String ext = o.getString("ext");
-            if (!ext.equals("pdf") && !ext.equals("docx") && !ext.equals("txt") && !ext.equals("epub")) continue;
-            Library.add(c, f, o.getString("title"), ext, key);
+            if (!okExt(ext)) continue;
+            Library.add(c, f, Library.cleanTitle(o.getString("title")), ext, key);
             added++;
             Thread.sleep(2); // book ids are time based
         }
@@ -126,7 +162,6 @@ public final class LibraryBackup {
             }
             ed.apply();
         }
-        deleteDir(tmp);
         return new int[] {added, there};
     }
 

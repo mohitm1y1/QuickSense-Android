@@ -125,7 +125,38 @@ public final class Library {
         return sb.toString();
     }
 
+    /** Removes temporary copies: shared files, restore leftovers, converter/analyzer inputs and old opened-file copies. */
+    public static void cleanCache(Context c) {
+        try {
+            File cache = c.getCacheDir();
+            File[] l = cache.listFiles();
+            if (l == null) return;
+            long old = System.currentTimeMillis() - 60L * 60 * 1000;
+            for (File f : l) {
+                String n = f.getName();
+                if (n.equals("share") || n.equals("restore")) {
+                    File[] in = f.listFiles();
+                    if (in != null) for (File x : in) x.delete();
+                    f.delete();
+                } else if ((n.startsWith("convsrc-") || n.startsWith("analyze-") || n.startsWith("book-") || n.startsWith("current-book")) && f.lastModified() < old) {
+                    f.delete();
+                }
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** A title safe to use as a file name when shared: no slashes or control characters, not too long. */
+    public static String cleanTitle(String t) {
+        if (t == null) return "Book";
+        t = t.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", " ").replaceAll("\\s+", " ").trim();
+        while (t.startsWith(".")) t = t.substring(1).trim();
+        if (t.length() > 150) t = t.substring(0, 150).trim();
+        return t.isEmpty() ? "Book" : t;
+    }
+
     public static synchronized void rename(Context c, Book b, String title) throws Exception {
+        title = cleanTitle(title);
         List<Book> all = list(c);
         for (Book x : all) if (x.id.equals(b.id)) x.title = title;
         save(c, all);

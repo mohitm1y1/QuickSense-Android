@@ -34,3 +34,10 @@ Source: https://github.com/girishkapale/kruti-dev-unicode-converter
 - AndroidX libraries, Apache License 2.0. https://developer.android.com/jetpack/androidx
 - Google ML Kit, text recognition (Devanagari) and image labeling, used under the ML Kit terms of service, not an open source license. https://developers.google.com/ml-kit/terms
   The models run on the phone. Image descriptions and OCR do not send pictures anywhere.
+
+## jump3r 1.0.5 (LGPL 2.1 or later)
+MP3 recording uses jump3r, a Java port of the LAME MP3 encoder (copyright The L.A.M.E. project and its contributors, and the jump3r authors; see the file headers in the source jar).
+Project: https://github.com/Sciss/jump3r
+The unmodified library is used. Matching source: `third_party/jump3r/jump3r-1.0.5-sources.jar`. Binary: `third_party/jump3r/jump3r-1.0.5.jar`. License: `third_party/jump3r/LICENSE-LGPL-2.1.txt` (also inside the app under About us, Open source licenses).
+
+To replace jump3r with your own modified version (relinking): see `BUILDING.md`, section "Replacing jump3r".
