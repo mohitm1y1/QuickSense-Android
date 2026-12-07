@@ -97,7 +97,7 @@ public class NotesActivity extends Activity {
     }
 
     private void options(final NotepadStore.Note n) {
-        String[] items = {"Open", "Edit", "Share", "Delete"};
+        String[] items = {"Open", "Edit", "Share", "Copy note", "Delete"};
         new AlertDialog.Builder(this).setTitle(n.title.isEmpty() ? "Untitled note" : n.title).setItems(items, new DialogInterface.OnClickListener() {
             @Override
             public void onClick(DialogInterface dlg, int which) {
@@ -109,6 +109,10 @@ public class NotesActivity extends Activity {
                     i.putExtra(Intent.EXTRA_SUBJECT, n.title);
                     i.putExtra(Intent.EXTRA_TEXT, (n.title.isEmpty() ? "" : n.title + "\n\n") + n.body);
                     startActivity(Intent.createChooser(i, "Share note"));
+                } else if (which == 3) {
+                    android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("Note", (n.title.isEmpty() ? "" : n.title + "\n\n") + n.body));
+                    android.widget.Toast.makeText(NotesActivity.this, "Note copied", android.widget.Toast.LENGTH_SHORT).show();
                 } else confirmDelete(n);
             }
         }).setNegativeButton("Close", null).show();

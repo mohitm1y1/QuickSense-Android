@@ -35,13 +35,41 @@ public class RemindersActivity extends Activity {
     private boolean dateSet, timeSet;
     private Button dateBtn, timeBtn;
     private LinearLayout permBox;
+    private Button soundBtn;
+    private static final int REQ_SOUND = 92;
+
+    private String soundName() {
+        String u = getSharedPreferences("reminder_sound", MODE_PRIVATE).getString("uri", "");
+        if (u.isEmpty()) return "Default notification sound";
+        try {
+            android.media.Ringtone r = android.media.RingtoneManager.getRingtone(this, Uri.parse(u));
+            String n = r == null ? null : r.getTitle(this);
+            return n == null || n.isEmpty() ? "Chosen sound" : n;
+        } catch (Exception e) { return "Chosen sound"; }
+    }
+
+    private void refreshSound() {
+        soundBtn.setText("Sound: " + soundName());
+        soundBtn.setContentDescription("Choose sound. Now: " + soundName());
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req != REQ_SOUND || res != RESULT_OK || data == null) return;
+        Uri u = data.getParcelableExtra(android.media.RingtoneManager.EXTRA_RINGTONE_PICKED_URI);
+        getSharedPreferences("reminder_sound", MODE_PRIVATE).edit().putString("uri", u == null ? "" : u.toString()).apply();
+        ReminderReceiver.ensureChannel(this);
+        refreshSound();
+        status.setText("Reminder sound: " + soundName() + ".");
+    }
 
     @Override
     protected void onCreate(Bundle b) {
         AppSettings.applyTheme(this);
         super.onCreate(b);
-        LinearLayout body = Ui.page(this, "Reminders", "Type what to be reminded of, choose the date and the time, then press Add reminder. "
-                + "At that time the phone shows a notification with sound and the app says the reminder aloud. Press a reminder in the list to delete it. "
+        LinearLayout body = Ui.page(this, "Reminders", "Type what to be reminded of, choose the date and the time, choose the sound if you want another one, then press Add reminder. "
+                + "At that time the phone shows a notification with the chosen sound and the app says the reminder aloud. Press a reminder in the list to delete it. "
                 + "Reminders are kept after the phone restarts. If notifications are blocked, allow them in the app settings.");
         permBox = new LinearLayout(this);
         permBox.setOrientation(LinearLayout.VERTICAL);
@@ -53,9 +81,11 @@ public class RemindersActivity extends Activity {
         body.addView(title);
         dateBtn = Ui.bigButton(this, "Choose date", "Choose date", 0xFF1E88E5);
         timeBtn = Ui.bigButton(this, "Choose time", "Choose time", 0xFF1E88E5);
+        soundBtn = Ui.bigButton(this, "Choose sound", "Choose sound", 0xFF00897B);
         Button add = Ui.bigButton(this, "Add reminder", "Add reminder", 0xFF4527A0);
         body.addView(dateBtn);
         body.addView(timeBtn);
+        body.addView(soundBtn);
         body.addView(add);
         status = Ui.text(this, "", 18, true);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -86,7 +116,7 @@ public class RemindersActivity extends Activity {
             @Override
             public void onClick(View v) {
                 Calendar c = Calendar.getInstance();
-                new TimePickerDialog(RemindersActivity.this, new TimePickerDialog.OnTimeSetListener() {
+                new TimePickerDialog(RemindersActivity.this, android.R.style.Theme_Holo_Light_Dialog, new TimePickerDialog.OnTimeSetListener() {
                     @Override
                     public void onTimeSet(TimePicker p, int hh, int mm) {
                         when.set(Calendar.HOUR_OF_DAY, hh); when.set(Calendar.MINUTE, mm); when.set(Calendar.SECOND, 0); when.set(Calendar.MILLISECOND, 0);
@@ -97,11 +127,24 @@ public class RemindersActivity extends Activity {
                 }, c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE), android.text.format.DateFormat.is24HourFormat(RemindersActivity.this)).show();
             }
         });
+        soundBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Intent i = new Intent(android.media.RingtoneManager.ACTION_RINGTONE_PICKER);
+                i.putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_TYPE, android.media.RingtoneManager.TYPE_NOTIFICATION | android.media.RingtoneManager.TYPE_ALARM);
+                i.putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true);
+                i.putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false);
+                i.putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_TITLE, "Reminder sound");
+                i.putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, ReminderReceiver.soundUri(RemindersActivity.this));
+                startActivityForResult(i, REQ_SOUND);
+            }
+        });
         add.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { addReminder(); }
         });
         ReminderReceiver.ensureChannel(this);
         askNotifications();
+        refreshSound();
         refreshList();
     }
 

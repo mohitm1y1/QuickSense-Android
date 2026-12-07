@@ -148,6 +148,39 @@ public class LinkSaverActivity extends Activity {
             row.addView(open);
             row.addView(del);
             item.addView(row);
+            LinearLayout row2 = new LinearLayout(this);
+            row2.setOrientation(LinearLayout.HORIZONTAL);
+            Button cp = Ui.bigButton(this, "Copy link", "Copy link " + l[0], 0xFF00897B);
+            Button sh = Ui.bigButton(this, "Share link", "Share link " + l[0], 0xFF8E24AA);
+            cp.setTextSize(18);
+            sh.setTextSize(18);
+            cp.setMinHeight(Math.round(56 * d));
+            sh.setMinHeight(Math.round(56 * d));
+            LinearLayout.LayoutParams lp3 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            lp3.setMargins(0, 0, Math.round(6 * d), 0);
+            cp.setLayoutParams(lp3);
+            sh.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            row2.addView(cp);
+            row2.addView(sh);
+            item.addView(row2);
+            cp.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("Link", l[1]));
+                    status.setText("Link copied.");
+                }
+            });
+            sh.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    Intent s = new Intent(Intent.ACTION_SEND);
+                    s.setType("text/plain");
+                    s.putExtra(Intent.EXTRA_SUBJECT, l[0]);
+                    s.putExtra(Intent.EXTRA_TEXT, l[1]);
+                    startActivity(Intent.createChooser(s, "Share link"));
+                }
+            });
             listBox.addView(item);
             open.setOnClickListener(new View.OnClickListener() {
                 @Override

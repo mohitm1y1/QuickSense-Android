@@ -1466,10 +1466,11 @@ public class ReaderActivity extends Activity {
         listenOn = true;
         listenPlaying = true;
         listen = new ListenUi(this, "Listen reads this document aloud and turns the pages by itself. Play and Pause control it. "
-                + "Previous page and Next page change page. Sleep timer, Speed and Change voices are above. Press Back to return to the page.", new ListenUi.Host() {
+                + "Previous page and Next page change page. Sleep timer, Speed and Change voices are above. Navigate Up or Back returns to the page.", new ListenUi.Host() {
             @Override public void onPlayPause() { listenPlayPause(); }
             @Override public void onPrev() { listenTurn(-1); }
             @Override public void onNext() { listenTurn(1); }
+            @Override public void onUp() { closeListen(); }
             @Override public void onSleep() { if (sleepOn) showSleepStatus(); else showSleepSetup(); }
             @Override public void onSpeed() {
                 ListenUi.pickSpeed(ReaderActivity.this, new Runnable() {

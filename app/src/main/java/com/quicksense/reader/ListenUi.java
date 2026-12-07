@@ -20,6 +20,7 @@ final class ListenUi {
         void onSleep();
         void onSpeed();
         void onVoices();
+        void onUp();
     }
 
     static final float[] SPEEDS = {1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 2.25f, 2.5f, 3.0f, 4.0f, 5.0f};
@@ -34,6 +35,9 @@ final class ListenUi {
         view.setOrientation(LinearLayout.VERTICAL);
         int pad = Math.round(16 * d);
         view.setPadding(pad, Math.round(36 * d), pad, pad);
+        Button up = Ui.bigButton(a, "Navigate Up", "Navigate Up", 0xFF455A64);
+        up.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { h.onUp(); } });
+        view.addView(up);
         TextView title = Ui.text(a, "Listen", 34, true);
         title.setTypeface(null, android.graphics.Typeface.BOLD);
         title.setAccessibilityHeading(true);

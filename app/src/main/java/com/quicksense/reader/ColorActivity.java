@@ -67,7 +67,7 @@ public class ColorActivity extends CamActivity {
 
     @Override
     protected void bindUseCases(ProcessCameraProvider p, Preview pv) throws Exception {
-        ImageAnalysis an = new ImageAnalysis.Builder().setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build();
+        ImageAnalysis an = new ImageAnalysis.Builder().setTargetResolution(new android.util.Size(480, 640)).setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build();
         an.setAnalyzer(exec, new ImageAnalysis.Analyzer() {
             @Override
             @ExperimentalGetImage
@@ -87,7 +87,12 @@ public class ColorActivity extends CamActivity {
 
     private static int clamp(int v) { return v < 0 ? 0 : (v > 255 ? 255 : v); }
 
+    private long lastSampled;
+
     private void sample(Image img) {
+        long t0 = SystemClock.uptimeMillis();
+        if (t0 - lastSampled < 200) return;
+        lastSampled = t0;
         int w = img.getWidth(), h = img.getHeight();
         Image.Plane[] pl = img.getPlanes();
         ByteBuffer yb = pl[0].getBuffer(), ub = pl[1].getBuffer(), vb = pl[2].getBuffer();

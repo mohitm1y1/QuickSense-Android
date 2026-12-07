@@ -87,10 +87,12 @@ public class NoteActivity extends Activity {
         body.addView(Ui.text(this, curBody.isEmpty() ? "(This note is empty.)" : curBody, 18, true));
         Button edit = Ui.bigButton(this, "Edit", "Edit this note", 0xFF1E88E5);
         Button share = Ui.bigButton(this, "Share", "Share this note", 0xFF00897B);
+        Button copy = Ui.bigButton(this, "Copy note", "Copy note", 0xFF1E88E5);
         Button export = Ui.bigButton(this, "Export", "Export this note as a text file", 0xFF8E24AA);
         Button del = Ui.bigButton(this, "Delete", "Delete this note", 0xFFC62828);
         body.addView(edit);
         body.addView(share);
+        body.addView(copy);
         body.addView(export);
         body.addView(del);
         body.addView(status);
@@ -113,6 +115,14 @@ public class NoteActivity extends Activity {
                 i.putExtra(Intent.EXTRA_SUBJECT, curTitle);
                 i.putExtra(Intent.EXTRA_TEXT, (curTitle.isEmpty() ? "" : curTitle + "\n\n") + curBody);
                 startActivity(Intent.createChooser(i, "Share note"));
+            }
+        });
+        copy.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("Note", (curTitle.isEmpty() ? "" : curTitle + "\n\n") + curBody));
+                status.setText("Note copied.");
             }
         });
         export.setOnClickListener(new View.OnClickListener() {

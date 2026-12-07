@@ -17,6 +17,7 @@ public class MainActivity extends Activity {
         LinearLayout body = Ui.page(this, "QuickSense", "Read, describe, analyze and convert documents.");
         body.addView(Ui.bigButton(this, "Document Reader", "Document Reader", 0xFF1E88E5));
         body.addView(Ui.bigButton(this, "Image Describer", "Image Describer", 0xFF00897B));
+        body.addView(Ui.bigButton(this, "Text Reader", "Text Reader", 0xFFEF6C00));
         body.addView(Ui.bigButton(this, "Document Analyzer", "Document Analyzer", 0xFFF4511E));
         body.addView(Ui.bigButton(this, "Document Converter", "Document Converter", 0xFF8E24AA));
         body.addView(Ui.bigButton(this, "Document Creator", "Document Creator", 0xFF6D4C41));
@@ -53,23 +54,24 @@ public class MainActivity extends Activity {
         }
         click(body.getChildAt(0), new Intent(this, DocReaderActivity.class));
         click(body.getChildAt(1), new Intent(this, ImageDescriberActivity.class));
-        click(body.getChildAt(2), new Intent(this, DocumentAnalyzerActivity.class));
-        click(body.getChildAt(3), new Intent(this, ConverterStartActivity.class));
-        click(body.getChildAt(4), new Intent(this, CreatorActivity.class));
-        click(body.getChildAt(5), new Intent(this, PdfToolsActivity.class));
-        click(body.getChildAt(6), new Intent(this, LinkSaverActivity.class));
-        click(body.getChildAt(7), new Intent(this, NotepadActivity.class));
-        click(body.getChildAt(8), new Intent(this, PasswordSaverActivity.class));
-        click(body.getChildAt(9), new Intent(this, KnowledgeHubActivity.class));
-        click(body.getChildAt(10), new Intent(this, TranslatorActivity.class));
-        click(body.getChildAt(11), new Intent(this, SelfieActivity.class));
-        click(body.getChildAt(12), new Intent(this, UnitConverterActivity.class));
-        click(body.getChildAt(13), new Intent(this, ScannerActivity.class));
-        click(body.getChildAt(14), new Intent(this, ColorActivity.class));
-        click(body.getChildAt(15), new Intent(this, RecorderActivity.class));
-        click(body.getChildAt(16), new Intent(this, MyPlayerActivity.class));
-        click(body.getChildAt(17), new Intent(this, RemindersActivity.class));
-        click(body.getChildAt(18), new Intent(this, MoreActivity.class));
+        click(body.getChildAt(2), new Intent(this, TextReaderActivity.class));
+        click(body.getChildAt(3), new Intent(this, DocumentAnalyzerActivity.class));
+        click(body.getChildAt(4), new Intent(this, ConverterStartActivity.class));
+        click(body.getChildAt(5), new Intent(this, CreatorActivity.class));
+        click(body.getChildAt(6), new Intent(this, PdfToolsActivity.class));
+        click(body.getChildAt(7), new Intent(this, LinkSaverActivity.class));
+        click(body.getChildAt(8), new Intent(this, NotepadActivity.class));
+        click(body.getChildAt(9), new Intent(this, PasswordSaverActivity.class));
+        click(body.getChildAt(10), new Intent(this, KnowledgeHubActivity.class));
+        click(body.getChildAt(11), new Intent(this, TranslatorActivity.class));
+        click(body.getChildAt(12), new Intent(this, SelfieActivity.class));
+        click(body.getChildAt(13), new Intent(this, UnitConverterActivity.class));
+        click(body.getChildAt(14), new Intent(this, ScannerActivity.class));
+        click(body.getChildAt(15), new Intent(this, ColorActivity.class));
+        click(body.getChildAt(16), new Intent(this, RecorderActivity.class));
+        click(body.getChildAt(17), new Intent(this, MyPlayerActivity.class));
+        click(body.getChildAt(18), new Intent(this, RemindersActivity.class));
+        click(body.getChildAt(19), new Intent(this, MoreActivity.class));
     }
 
     private Intent placeholder(String title, String text) {

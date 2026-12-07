@@ -58,6 +58,40 @@ public class TranslatorActivity extends Activity {
     private int spokenOffset;
     private int baseOffset;
     private boolean busy;
+    private int detectToken;
+    private final Runnable detectRun = new Runnable() {
+        @Override public void run() { detectNow(); }
+    };
+
+    private void scheduleDetect() {
+        main.removeCallbacks(detectRun);
+        if (!"auto".equals(from)) return;
+        if (input.getText().toString().trim().length() < 3) return;
+        main.postDelayed(detectRun, 700);
+    }
+
+    private void detectNow() {
+        if (busy || !"auto".equals(from)) return;
+        final String text = input.getText().toString().trim();
+        if (text.length() < 3) return;
+        final int my = ++detectToken;
+        final LanguageIdentifier id = LanguageIdentification.getClient();
+        id.identifyLanguage(text).addOnSuccessListener(new OnSuccessListener<String>() {
+            @Override
+            public void onSuccess(String code) {
+                id.close();
+                if (my != detectToken || busy) return;
+                String c = code == null ? "und" : code;
+                int dash = c.indexOf('-');
+                if (dash > 0) c = c.substring(0, dash);
+                boolean ok = false;
+                for (String[] l : LANGS) if (l[0].equals(c)) ok = true;
+                status.setText(ok ? "Detected " + name(c) + "." : "The language is not recognised yet.");
+            }
+        }).addOnFailureListener(new OnFailureListener() {
+            @Override public void onFailure(Exception e) { id.close(); }
+        });
+    }
     private long startedAt;
 
     @Override
@@ -77,7 +111,37 @@ public class TranslatorActivity extends Activity {
         input.setMinLines(4);
         input.setGravity(android.view.Gravity.TOP);
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        body.addView(input);
+        input.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout inRow = new LinearLayout(this);
+        inRow.setOrientation(LinearLayout.HORIZONTAL);
+        inRow.addView(input);
+        Button clear = Ui.bigButton(this, "Clear", "Clear text", 0xFF757575);
+        clear.setTextSize(18);
+        clear.setMinHeight(0);
+        clear.setMinimumHeight(0);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        clp.setMargins(8, 0, 0, 0);
+        clear.setLayoutParams(clp);
+        inRow.addView(clear);
+        body.addView(inRow);
+        clear.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                detectToken++;
+                input.setText("");
+                result.setText("");
+                resultText = "";
+                actions.setVisibility(View.GONE);
+                status.setText("Cleared.");
+                input.requestFocus();
+            }
+        });
+        input.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence c, int a, int b2, int d) {}
+            @Override public void onTextChanged(CharSequence c, int a, int b2, int d) {}
+            @Override
+            public void afterTextChanged(android.text.Editable e) { scheduleDetect(); }
+        });
         fromBtn = Ui.bigButton(this, fromLabel(), "From language", 0xFF546E7A);
         toBtn = Ui.bigButton(this, toLabel(), "To language", 0xFF546E7A);
         fromBtn.setTextSize(18);
@@ -97,8 +161,19 @@ public class TranslatorActivity extends Activity {
         Button copy = Ui.bigButton(this, "Copy", "Copy the translation", 0xFF1E88E5);
         Button speak = Ui.bigButton(this, "Speak", "Speak the translation", 0xFFF4511E);
         speakBtn = speak;
+        Button shareBtn = Ui.bigButton(this, "Share", "Share the translation", 0xFF8E24AA);
         actions.addView(copy);
+        actions.addView(shareBtn);
         actions.addView(speak);
+        shareBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_SEND);
+                i.setType("text/plain");
+                i.putExtra(android.content.Intent.EXTRA_TEXT, resultText);
+                startActivity(android.content.Intent.createChooser(i, "Share translation"));
+            }
+        });
         body.addView(actions);
 
         tts = AppSettings.newTts(this, new TextToSpeech.OnInitListener() {
@@ -217,7 +292,12 @@ public class TranslatorActivity extends Activity {
     private void run(final String text, final String src) {
         if (src.equals(to)) {
             busy = false;
-            status.setText("The From and To languages are the same. Choose a different To language.");
+            resultText = text; spokenOffset = 0; if (speaking) { tts.stop(); setSpeaking(false); }
+            resultLang = to;
+            result.setText(text);
+            result.setContentDescription("Text in " + name(to) + ". " + text);
+            actions.setVisibility(View.VISIBLE);
+            status.setText("The text is already in " + name(to) + ", so it is shown as it is.");
             return;
         }
         if (translator != null) translator.close();
