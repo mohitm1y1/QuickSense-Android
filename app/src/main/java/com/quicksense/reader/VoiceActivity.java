@@ -99,6 +99,12 @@ public class VoiceActivity extends Activity {
         body.addView(status);
         body.addView(Ui.text(this, "Speech rate goes from 50% to 600% and pitch from 50% to 200%, in steps of 5%. 100% is normal. Android does not tell apps an engine's own limits or its sampling rate, so the same range is used for every engine.", 16, true));
 
+        // A test screen, not a feature: writes speech to a file and reports what came back.
+        body.addView(btn("Test writing speech to a file", "Test writing ten seconds of speech to a file", 0xFF6A1B9A, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { startActivity(new android.content.Intent(VoiceActivity.this, TtsFileTestActivity.class)); }
+        }));
+
         showValues();
         showLabels();
         startTts();

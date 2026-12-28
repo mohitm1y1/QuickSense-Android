@@ -7,8 +7,13 @@ final class HelpTexts {
     static String[] forKey(String cls) {
         if (cls == null) cls = "";
         String k;
+        if (cls.startsWith("CategoryActivity") && cls.length() > 16) return get("cat" + cls.substring(16));
         if (cls.equals("DocReaderActivity") || cls.equals("LibraryActivity") || cls.equals("AddToLibraryActivity") || cls.equals("ReaderActivity")) k = "reader";
         else if (cls.equals("ImageDescriberActivity")) k = "image";
+        else if (cls.equals("AudioEditorActivity")) k = "audioedit";
+        else if (cls.equals("TtaActivity")) k = "tta";
+        else if (cls.equals("BackupActivity")) k = "backup";
+        else if (cls.equals("ProfileActivity")) k = "profile";
         else if (cls.equals("TextReaderActivity")) k = "textreader";
         else if (cls.equals("TextToolsActivity")) k = "texttools";
         else if (cls.equals("DocumentAnalyzerActivity")) k = "analyzer";
@@ -23,6 +28,9 @@ final class HelpTexts {
         else if (cls.equals("SelfieActivity")) k = "selfie";
         else if (cls.equals("UnitConverterActivity")) k = "units";
         else if (cls.equals("ScannerActivity")) k = "scanner";
+        else if (cls.equals("ResizerActivity")) k = "resizer";
+        else if (cls.equals("DocHelperActivity") || cls.equals("DocHelperTaskActivity") || cls.equals("DocScanActivity")) k = "dochelper";
+        else if (cls.equals("AskActivity")) k = "ask";
         else if (cls.equals("ColorActivity")) k = "color";
         else if (cls.equals("RecorderActivity") || cls.equals("RecorderSettingsActivity") || cls.equals("RecordingsActivity") || cls.equals("RecordScreenActivity") || cls.equals("RecordSetupActivity")) k = "recorder";
         else if (cls.equals("MyPlayerActivity") || cls.equals("MediaBrowseActivity") || cls.equals("PlayerActivity")) k = "player";
@@ -45,18 +53,80 @@ final class HelpTexts {
     }
 
     private static String[] get(String k) {
+        if (k.equals("cat0")) return new String[] {"DocSpace",
+            "# What is in DocSpace\n" + "Document Reader: opens PDF, Word, EPUB and text files and reads them page by page, with speech. It has search, bookmarks and a library.\n" + "Document Analyzer: tells you about a document, such as its size, pages, words and dates.\n" + "Document Converter: changes a document from one format to another, for example Word to PDF.\n" + "Document Creator: makes a new document from text you type or dictate and saves it as a file.\n" + "PDF Tools: merges, splits, rotates and compresses PDF files.\n" + "Image and PDF Resizer: makes a photo or a PDF smaller, down to a size you pick, so it fits a website upload limit.\n" + "Doc Helper: checks if a file has real text or only pictures, lists headings, fills PDF forms and scans pages to one PDF.\n"};
+        if (k.equals("cat1")) return new String[] {"LensLab",
+            "# What is in LensLab\n" + "Image Describer: tells you what is in a picture. It also reads QR codes.\n" + "Text Reader: reads printed text from the camera or a picture and speaks it.\n" + "Selfie: helps you take a selfie with spoken guidance.\n" + "Scanner: takes photos of printed pages, turns them into text, reads them aloud and saves them to your library.\n" + "Color Identifier: tells you the colour the camera is looking at.\n" + "QR Codes: scans QR codes and makes new ones. Nothing opens by itself.\n" + "To make a photo smaller for upload, use Image and PDF Resizer in DocSpace.\n"};
+        if (k.equals("cat2")) return new String[] {"WordFlow",
+            "# What is in WordFlow\n" + "Text Tools: cleans up, counts, changes the case of and reads text you paste or type.\n" + "Text Translator: translates text between languages. The language data is on your phone.\n" + "Notepad: keeps your notes, typed or dictated, and reads them back.\n"};
+        if (k.equals("cat3")) return new String[] {"SoundBox",
+            "# What is in SoundBox\n" + "Voice Recorder: records the microphone, or the sound playing on the phone, and keeps recordings you can play, trim, share and delete.\n" + "My Player: plays the music and audio on your phone, with a simple list and controls.\n"};
+        if (k.equals("cat4")) return new String[] {"LifeHub",
+            "# What is in LifeHub\n" + "Study Hub: short study topics and notes to read and learn from.\n" + "Reminders: reminders that speak at the time you set.\n" + "Clock: the time, alarms, a timer and a stopwatch.\n" + "Calculator: a simple calculator that speaks the result.\n" + "Date Calculator: finds the days between two dates, or a date some days away.\n" + "Status: shows battery, network and other phone status in one place.\n" + "Checklists: lists you tick off, such as shopping or packing.\n" + "Timetable: your weekly timetable, read out for today.\n" + "Bill Helper: splits a bill between people, with tip.\n" + "Braille: turns text into braille dots and back.\n" + "Link Saver: saves web links so you can find and open them later.\n" + "Password Saver: keeps passwords on your phone behind a lock.\n" + "Unit Converter: converts length, weight, temperature and more. Currency uses the internet.\n"};
+        if (k.equals("resizer")) return new String[] {"Image and PDF Resizer",
+            "# What it does\nMakes a photo or a PDF smaller so it fits a website upload limit. Your original is never changed. It works without internet.\n"
+            + "# Steps\n1. Press Choose file and pick a photo or a PDF.\n2. Press Target size and pick 100 KB to 5 MB, or type your own size in KB.\n3. Press Shrink and wait.\n4. The result says the final size and whether the target was reached.\n5. Name the new file, then Save it to a folder, Add it to the library, Read it, or Share it.\n"
+            + "# Limits\nPhotos are scaled down and compressed. PDFs are made smaller by shrinking the pictures inside. A PDF that is mostly text may not get much smaller. If the target cannot be reached, you get the smallest result and are told."};
+        if (k.equals("dochelper")) return new String[] {"Doc Helper",
+            "# What it does\nFour helpers for documents. All of them work without internet.\n"
+            + "# Check a file\nTells you if a PDF, Word, EPUB or text file has real text or only pictures, its title, how many headings it has, and if a PDF has form fields. For a scanned PDF you can make a text copy with text recognition.\n"
+            + "# Headings list\nLists the headings of a Word or EPUB file, or the bookmarks of a PDF. Press one to open the document there.\n"
+            + "# Fill a form\nReads the fields of a PDF form. Press a field, type your answer, then press Save filled copy.\n"
+            + "# Scan to PDF\nTake photos of pages with the camera. They are put in one PDF, and a text copy is made too.\n"
+            + "# Honest limits\nText recognition can make mistakes. The scanned PDF has pictures only, with no hidden searchable text. A flat PDF with no real fields, such as a scan, cannot be filled. Only the first 100 pages are read for a text copy."};
+        if (k.equals("ask")) return new String[] {"Ask about this document",
+            "# What it does\nYou type a question about the document you are reading and get an answer from an AI service.\n"
+            + "# Uses the internet\nThe text you choose and your question are sent over the internet to an AI service. It may also go to a second AI company, the free provider, and that company may use what is sent to improve its products. This happens on its own when you press Send, and there is no setting to turn it off. Do not use it for private documents.\n"
+            + "# Steps\n1. Open a document in the reader.\n2. Press More options, then Ask about this page.\n3. Type your question and press Send. You hear Thinking while it works.\n4. At the top, Select model chooses which model answers. Your last choice is remembered. The answer from that model is shown. Your questions and the answers stay on the screen in order, each with a Copy button.\n"
+            + "# Limits\nAnswers can be wrong. Check anything important. It sends the current page only. The AI also uses its general knowledge, and the answer says which parts came from the document. The AI has no internet and may not know. If the model does not answer, you see the reason and a Retry button. The service allows 200 questions a day for this phone, and the line under Select model says how many are used."};
         if (k.equals("reader")) return new String[] {"Document Reader",
             "# What it does\nOpens PDF, Word, EPUB, text and other documents and reads them page by page, with speech if you want it. Everything stays on your phone.\n"
             + "# Open a document\n1. On the home screen, press Document Reader.\n2. Press the button to choose a document from your phone, or open one from your library.\n3. Wait a moment. The book opens on its first page, or on the page where you stopped last time.\n"
             + "# Read\n1. Use Next and Previous to turn pages. If you turned on Volume keys turn pages in Settings, the volume buttons turn pages too.\n2. Press Read to listen. Press it again to pause.\n3. Press the page button to jump to any page number.\n"
             + "# More actions\nThe More options button has search, bookmarks, document information, sleep timer, reading speed and remove from library.\n"
             + "# Library\nThe library keeps the books you opened. Open it to sort, rename or remove a book. Removing a book from the library does not delete your original file.\n"
-            + "# If your book does not open\nSome files are damaged or locked with a password. Try another copy of the file.\n"
+            + "# Locked PDFs\nIf a PDF is locked, the app asks for its password. Type it and press Open. Aadhaar and other government PDFs work this way. The password is not saved.\n"
+            + "# If your book does not open\nSome files are damaged. Try another copy of the file.\n"
             + "# Leaving\nPress Back to return. QuickSense remembers your page, and if Android closes the app while you read, the book opens again at the same page next time."};
-        if (k.equals("image")) return new String[] {"Image Describer",
-            "# What it does\nTells you what is in a picture, and reads any QR code. Everything is worked out on your phone.\n"
-            + "# Steps\n1. Press Choose image to pick a picture, or Take a photo to use the camera. Allow the camera if asked.\n2. Wait for the description. The status line says when it is ready.\n3. Press Read aloud to hear it, Copy description to copy it, or Share description to send it.\n"
-            + "# Tips\nHold the phone steady and in good light. A QR code in the picture is read out, and nothing is opened for you."};
+        if (k.equals("image")) return new String[] {"AI Image Describer",
+            "# What it does\nLooks at a picture and describes it in a long, spoken description made by an AI service, then reads it out. It also reads the text in the picture and any QR code.\n"
+            + "# Uses the internet\nThe picture is sent over the internet to an AI service. Nothing else on this screen is sent anywhere. Do not use it for private pictures. It is limited to " + AiVision.DAILY_CAP + " pictures a day.\n"
+            + "# Steps\n1. Press Choose a photo to send for AI description, or Take a photo to send for AI description. The button says where the photo goes. Allow the camera if asked. The first time you ever use this screen, it says once, in words and aloud, that the photo goes over the internet.\n2. The picture is sent, and the description is read out as soon as it comes. Press Read aloud to hear it again, or to stop it.\n3. Copy description copies it and Share description sends it.\n4. Translate description gives it in the language chosen in Settings, under Translation.\n"
+            + "# Read text in picture and Read QR code\nThese two buttons are under the description, and both say on this phone, because they work on your phone and send nothing. Press one and its answer is added below and read out. So there is a way to get something from a picture without sending it anywhere.\n"
+            + "# Tips\nHold the phone steady and in good light. A QR code in the picture is read out, and nothing is opened for you.\n"
+            + "# If it fails\nThe reason is shown, and Retry appears. If the service is busy it says how long to wait, and Retry counts down."};
+        if (k.equals("profile")) return new String[] {"Profile",
+            "# What it does\nHolds your name, gender and date of birth. They stay on this phone and go into your own backup.\n"
+            + "# Edit profile\nChanges your name, gender and date of birth.\n"
+            + "# View your profile\nReads the whole profile out as sentences. There is no sharing."};
+        if (k.equals("backup")) return new String[] {"Backup and restore",
+            "# What it does\nPuts what QuickSense saves into one file, so you can carry it to another phone: settings, preferences, the library and where you had got to in each book, notes, reminders, saved links, and saved passwords.\n"
+            + "# Local backup\nIt asks first, then shows a list of what can go in, all ticked. Untick anything you do not want, press OK, and the phone's own save screen opens. Google Drive, or anything else the phone can save to, shows up there. Nothing is sent anywhere else.\n"
+            + "# Encrypt using password\nA tick at the bottom of the same list. With it ticked you choose a password for the file and the whole file is locked with it; you need the same password to restore, and if you lose it the file cannot be opened. With it unticked no password is asked and the file is readable by this app on any phone.\n"
+            + "# Saved passwords\nSaved passwords can only travel in a file that is encrypted. If Saved passwords is ticked and Encrypt using password is not, it says so in one sentence and lets you tick Encrypt or untick passwords. Passwords are never left out quietly and never written unlocked.\n"
+            + "# Local restore\nIt asks first, then you pick the file. It says what the file holds and what will be replaced, and only then changes anything. Restoring overwrites what is in the file, and that cannot be undone.\n"
+            + "# Cloud backup and cloud restore\nStill in the testing phase. Pressing either one says so and points you at Local backup and Local restore, which work now.\n"
+            + "# Export all\nThe same file with everything in it and no list to go through.\n"
+            + "# Moving to a new phone\nBack up on the old phone to a place both phones can see, such as Google Drive. Install QuickSense on the new phone, open Backup and restore there, and restore that file."};
+
+        if (k.equals("tta")) return new String[] {"Text to Audio",
+            "# What it does\nTurns text into an audio file. The phone's own voice works offline, with no account and no key.\n"
+            + "# Voice previews\nEvery voice can be heard before you choose it. Sarvam AI voices have a sample built into the app, so their previews cost nothing and send nothing. Gnani AI and ElevenLabs voices are made once, on the first preview, and kept on your phone after that. The phone's own voices are spoken by the speech engine on this phone, so they cost nothing and are the right voice for this device.\n"
+            + "# Steps\n1. Type or paste your text in the box, or press Import from a document to bring it in from a PDF, Word, EPUB or text file.\n"
+            + "2. The line under the box tells you how many characters there are and roughly how long it will take.\n"
+            + "3. Press Choose voice. For the phone voice it asks two things: the speech engine on this phone, then the voice inside that engine. Every voice has Play preview, so you hear it before you choose it. For an online service it lists that service's voices the same way, each with Play preview and then Select voice. A preview on an online service is two or three words and uses a little of the free allowance. Voices in the language of your text come first and are marked; the others are still listed.\n"
+            + "4. Press Generate. It says which part it is making. Press Cancel to stop; the parts already made are kept, so Generate carries on from there.\n"
+            + "5. When it finishes you can Play, Pause, Stop, Save or Share, or press Generate again.\n"
+            + "# More options\nOutput format, speech rate, pitch, file name, and the account for online voices. The phone's voice needs no account.\n"
+            + "# Online voices\nChoose voice lists every service. Sarvam AI and Gnani go through the app's own relay, so they need no key and nothing to set up. ElevenLabs needs your own key. Custom endpoint needs an address and a key. Any key you enter is kept on this phone only. Sarvam AI and Gnani list their voices, so Choose voice shows them and marks each service's default.\n"
+            + "# Long documents\nLong text is split at paragraphs and sentences and made in order, so a long document takes a while. Keep the screen open while it works."};
+        if (k.equals("audioedit")) return new String[] {"Audio Editor",
+            "# What it does\nConverts an audio file to another format, keeps only a part of it, or makes it faster or slower. The format of the file is recognised by itself. Everything happens on your phone and nothing is sent anywhere.\n"
+            + "# Steps\n1. Press Choose audio file and pick the file.\n2. The screen tells you what the file is, how long it is and its sound settings.\n"
+            + "3. Press Convert, Trim or Speed.\n4. When it finishes, press Play to hear the new file, Share to send it, or Save to Downloads to keep it.\n"
+            + "# Trim\nType a start time and an end time, as minutes and seconds like 1:20, or as plain seconds. Leave the end empty to keep the rest of the file. Play the part hears it before you save. The file is saved in the same format it came in, so an MP3 stays an MP3; for other formats it is saved as WAV, which loses nothing.\n"
+            + "# Speed\nChoose how much faster or slower. The voices stay natural, they do not go high and squeaky. Changing the speed takes about as long as the file itself.\n"
+            + "# Limits\nFiles up to 40 minutes. A very large file needs a lot of space on the phone while it is being worked on."};
         if (k.equals("textreader")) return new String[] {"Text Reader",
             "# What it does\nReads printed text from a photo or picture on your phone, then reads it aloud. No internet is used.\n"
             + "# Steps\n1. Press Take photo, or Choose image.\n2. Wait while the text is recognised.\n3. The text appears on the screen. Use the buttons to read it aloud, copy it, or open it in the Document Reader.\n"
@@ -108,10 +178,12 @@ final class HelpTexts {
             "# What it does\nRecords sound with the phone microphone, or the sound playing on the phone, and keeps recordings you can play, trim, share and delete.\n"
             + "# Steps\n1. Allow the microphone if asked.\n2. Press Record. On the New recording screen type a title, then choose Format, Quality, Mode and Channel. Settings can keep defaults for them.\n3. Press OK. The recording screen opens.\n4. Press Start. Use Pause, and Stop to finish. While paused you can Play, Rewind 10 seconds, Fast forward 10 seconds or Resume recording.\n5. Press Save recording, check the name and press OK. Or press Discard recording. Pressing Back before saving asks if you want to discard it.\n6. Your recordings are listed. Press More options on one for play, append, trim, rename, save to folder, share and delete.\n"
             + "# Formats\nM4A is small. WAV is full quality and large. MP3 works on every player. If an MP3 cannot be made, the recording is kept and changed to WAV.\n"
-            + "# Dual audio\nDual audio needs Android 10 or newer and asks for screen capture permission. Some apps do not allow their sound to be recorded, so that part is silent."};
+            + "# Record system sound\nThe Record system sound switch is in Recorder settings and is off by default. When it is on, the microphone and the sound playing on the phone are recorded together. It needs Android 10 or newer and asks for screen capture permission. Some apps, and the screen reader voice, may not allow their sound to be recorded. When it is off, echo cancellation is used on the microphone if the phone supports it. Headphones are the only sure way to avoid echo."};
         if (k.equals("player")) return new String[] {"My Player",
             "# What it does\nPlays audio and video files that are on your phone.\n"
-            + "# Steps\n1. Press Audios or Videos. Allow media access if asked.\n2. Press a file to play it.\n3. Use the player buttons to pause, move forward or back, change speed, or open More Options.\n4. Delete asks you to confirm."};
+            + "# Steps\n1. Press Audios or Videos. Allow media access if asked.\n2. Press a file to play it.\n3. Use the player buttons to pause, move forward or back, change speed, or open More Options.\n4. Delete asks you to confirm.\n"
+            + "# Screen off\nAn audio file keeps playing when the screen turns off or you leave the app, and a notification shows what is playing; press it to come back. A video still stops when you leave it. If you would rather sound stopped too, turn off Keep playing when the screen turns off in Settings, under Sound.\n"
+            + "# Opening a sound file from another app\nThe list offers My Player and Audio Editor. Tick Remember my preferences and it stops asking for that kind of file; change that in Settings, under General, with Change preference."};
         if (k.equals("reminders")) return new String[] {"Reminders",
             "# What it does\nSounds an alert and speaks a reminder at the time you choose.\n"
             + "# Steps\n1. Allow notifications if asked.\n2. Type what to be reminded about.\n3. Press Choose date, then Choose time.\n4. Press Choose sound if you want a different one.\n5. Press Repeat to choose does not repeat, every day or every week.\n6. Press Add reminder.\n7. To remove a reminder, press it in the list and confirm."};

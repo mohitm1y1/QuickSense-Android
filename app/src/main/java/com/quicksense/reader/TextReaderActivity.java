@@ -61,6 +61,25 @@ public class TextReaderActivity extends Activity {
             @Override
             public void onClick(View v) { takePhoto(); }
         });
+        handleIntent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleIntent(intent);
+    }
+
+    /** A picture shared from another app, or opened with this app, is read straight away. */
+    private void handleIntent(Intent i) {
+        if (i == null) return;
+        Uri u = null;
+        if (Intent.ACTION_SEND.equals(i.getAction())) u = i.getParcelableExtra(Intent.EXTRA_STREAM);
+        else if (Intent.ACTION_VIEW.equals(i.getAction())) u = i.getData();
+        if (u == null) return;
+        i.setAction(Intent.ACTION_MAIN);
+        read(u);
     }
 
     private void takePhoto() {

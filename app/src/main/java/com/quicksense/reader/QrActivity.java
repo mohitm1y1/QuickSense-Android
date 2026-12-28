@@ -116,7 +116,8 @@ public class QrActivity extends Activity implements LifecycleOwner {
         scanTab.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { showTab(0); } });
         genTab.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { showTab(1); } });
         showTab(0);
-    }
+            handleIncoming(getIntent());
+}
 
     private void showTab(int t) {
         scanPanel.setVisibility(t == 0 ? View.VISIBLE : View.GONE);
@@ -559,40 +560,56 @@ public class QrActivity extends Activity implements LifecycleOwner {
 
     // ---------------------------------------------------------------- results and lifecycle
 
+    /** Reads a picture for a code: from the picker, or from another app that shared or opened one. */
+    private void readImage(final Uri u) {
+        if (u == null) return;
+        scanStatus.setText("Reading the picture.");
+        exec.execute(new Runnable() {
+            @Override public void run() {
+                String raw = null;
+                try {
+                    BitmapFactory.Options o = new BitmapFactory.Options();
+                    o.inJustDecodeBounds = true;
+                    InputStream in = getContentResolver().openInputStream(u);
+                    BitmapFactory.decodeStream(in, null, o);
+                    in.close();
+                    int ss = 1;
+                    while (o.outWidth / ss > 2400 || o.outHeight / ss > 2400) ss *= 2;
+                    o = new BitmapFactory.Options();
+                    o.inSampleSize = ss;
+                    in = getContentResolver().openInputStream(u);
+                    Bitmap bmp = BitmapFactory.decodeStream(in, null, o);
+                    in.close();
+                    if (bmp != null) raw = QrReader.rawText(bmp);
+                } catch (Throwable ignored) {}
+                final String r = raw;
+                main.post(new Runnable() {
+                    @Override public void run() {
+                        if (r == null) scanStatus.setText("No code was found in that picture.");
+                        else { scanning = false; showResult(r); }
+                    }
+                });
+            }
+        });
+    }
+
+    /** A picture shared from another app, or opened with this app, is read for a code straight away. */
+    private void handleIncoming(Intent in) {
+        if (in == null) return;
+        Uri u = null;
+        if (Intent.ACTION_SEND.equals(in.getAction())) u = in.getParcelableExtra(Intent.EXTRA_STREAM);
+        else if (Intent.ACTION_VIEW.equals(in.getAction())) u = in.getData();
+        if (u == null) return;
+        in.setAction(Intent.ACTION_MAIN);
+        readImage(u);
+    }
+
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
         if (res != RESULT_OK || data == null || data.getData() == null) return;
         if (req == REQ_IMAGE) {
-            final Uri u = data.getData();
-            scanStatus.setText("Reading the picture.");
-            exec.execute(new Runnable() {
-                @Override public void run() {
-                    String raw = null;
-                    try {
-                        BitmapFactory.Options o = new BitmapFactory.Options();
-                        o.inJustDecodeBounds = true;
-                        InputStream in = getContentResolver().openInputStream(u);
-                        BitmapFactory.decodeStream(in, null, o);
-                        in.close();
-                        int ss = 1;
-                        while (o.outWidth / ss > 2400 || o.outHeight / ss > 2400) ss *= 2;
-                        o = new BitmapFactory.Options();
-                        o.inSampleSize = ss;
-                        in = getContentResolver().openInputStream(u);
-                        Bitmap bmp = BitmapFactory.decodeStream(in, null, o);
-                        in.close();
-                        if (bmp != null) raw = QrReader.rawText(bmp);
-                    } catch (Throwable ignored) {}
-                    final String r = raw;
-                    main.post(new Runnable() {
-                        @Override public void run() {
-                            if (r == null) scanStatus.setText("No code was found in that picture.");
-                            else { scanning = false; showResult(r); }
-                        }
-                    });
-                }
-            });
+            readImage(data.getData());
         } else if (req == REQ_SAVE && qrBitmap != null) {
             try {
                 java.io.OutputStream o = getContentResolver().openOutputStream(data.getData());

@@ -17,6 +17,12 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle b) {
         AppSettings.applyTheme(this);
         super.onCreate(b);
+        // Shown once, on the first run after this update. Skipping it leaves everything working offline.
+        if (b == null && !Account.welcomed(this)) {
+            startActivity(new android.content.Intent(this, WelcomeActivity.class));
+            finish();
+            return;
+        }
         if (b == null && (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0 || b == null) {
             android.content.SharedPreferences lo = getSharedPreferences("last_open", MODE_PRIVATE);
             String lp = lo.getString("path", "");
@@ -30,10 +36,19 @@ public class MainActivity extends Activity {
                 startActivity(ri);
             }
         }
+        if (b == null && (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            // Debug builds only: say loudly in the log if a feature has no screen, so this cannot come back quietly.
+            String problem = featureTableProblem();
+            if (problem != null) android.util.Log.e("QuickSense", "Feature list: " + problem);
+        }
         buildHome();
         if (b == null) autoUpdateCheck();
         if (b == null) Telemetry.askIfNeeded(this);
-        if (b == null) new Thread(new Runnable() { @Override public void run() { Library.cleanCache(MainActivity.this); } }).start();
+        if (b == null) new Thread(new Runnable() { @Override public void run() {
+            Library.cleanCache(MainActivity.this);
+            // Half-copied books and files the index does not know about are cleared on each start.
+            Library.cleanup(MainActivity.this);
+        } }).start();
         if (b == null && !startChecked) {
             startChecked = true;
             if (AppSettings.startWithLastBook(this)) {
@@ -52,19 +67,45 @@ public class MainActivity extends Activity {
         }
     }
 
-    private static final String[] NAMES = {"Document Reader", "Image Describer", "Text Reader", "Text Tools", "Document Analyzer", "Document Converter",
-        "Document Creator", "PDF Tools", "Link Saver", "Notepad", "Password Saver", "Study Hub", "Text Translator", "Selfie", "Unit Converter",
-        "Scanner", "Color Identifier", "QR Codes", "Voice Recorder", "My Player", "Reminders", "Clock",
-        "Calculator", "Date Calculator", "Status", "Checklists", "Timetable", "Bill Helper", "Braille"};
-    private static final int[] COLORS = {0xFF1E88E5, 0xFF00897B, 0xFFEF6C00, 0xFF283593, 0xFFF4511E, 0xFF8E24AA, 0xFF6D4C41, 0xFFC62828, 0xFF3949AB,
-        0xFF00838F, 0xFF5D4037, 0xFF2E7D32, 0xFF00695C, 0xFFD81B60, 0xFF558B2F, 0xFF0277BD, 0xFFAD1457, 0xFF37474F, 0xFFD84315, 0xFF00695C, 0xFF4527A0, 0xFF1565C0,
-        0xFF37474F, 0xFF00796B, 0xFF0277BD, 0xFF2E7D32, 0xFF6A1B9A, 0xFFEF6C00, 0xFF3E2723};
-    private static final Class<?>[] TARGETS = {DocReaderActivity.class, ImageDescriberActivity.class, TextReaderActivity.class, TextToolsActivity.class,
-        DocumentAnalyzerActivity.class, ConverterStartActivity.class, CreatorActivity.class, PdfToolsActivity.class, LinkSaverActivity.class,
-        NotepadActivity.class, PasswordSaverActivity.class, KnowledgeHubActivity.class, TranslatorActivity.class, SelfieActivity.class,
-        UnitConverterActivity.class, ScannerActivity.class, ColorActivity.class, QrActivity.class, RecorderActivity.class, MyPlayerActivity.class, RemindersActivity.class, ClockActivity.class,
-        CalculatorActivity.class, DateCalculatorActivity.class,
-        StatusActivity.class, ChecklistActivity.class, TimetableActivity.class, BillHelperActivity.class, BrailleActivity.class};
+    /**
+     * Every feature once: its name, its colour and the screen it opens. One table instead of
+     * three lists side by side, so a screen can never be left out of one list and shift the rest.
+     */
+    private static final Object[][] FEATURES = {
+        {"Document Reader", 0xFF1E88E5, DocReaderActivity.class},
+        {"Text Reader", 0xFFEF6C00, TextReaderActivity.class},
+        {"Text Tools", 0xFF283593, TextToolsActivity.class},
+        {"Document Analyzer", 0xFFF4511E, DocumentAnalyzerActivity.class},
+        {"Document Converter", 0xFF8E24AA, ConverterStartActivity.class},
+        {"Document Creator", 0xFF6D4C41, CreatorActivity.class},
+        {"PDF Tools", 0xFFC62828, PdfToolsActivity.class},
+        {"Link Saver", 0xFF3949AB, LinkSaverActivity.class},
+        {"Notepad", 0xFF00838F, NotepadActivity.class},
+        {"Password Saver", 0xFF5D4037, PasswordSaverActivity.class},
+        {"Study Hub", 0xFF2E7D32, KnowledgeHubActivity.class},
+        {"Text Translator", 0xFF00695C, TranslatorActivity.class},
+        {"Selfie", 0xFFD81B60, SelfieActivity.class},
+        {"Unit Converter", 0xFF558B2F, UnitConverterActivity.class},
+        {"Scanner", 0xFF0277BD, ScannerActivity.class},
+        {"Color Identifier", 0xFFAD1457, ColorActivity.class},
+        {"QR Codes", 0xFF37474F, QrActivity.class},
+        {"Voice Recorder", 0xFFD84315, RecorderActivity.class},
+        {"My Player", 0xFF00695C, MyPlayerActivity.class},
+        {"Reminders", 0xFF4527A0, RemindersActivity.class},
+        {"Clock", 0xFF1565C0, ClockActivity.class},
+        {"Calculator", 0xFF37474F, CalculatorActivity.class},
+        {"Date Calculator", 0xFF00796B, DateCalculatorActivity.class},
+        {"Status", 0xFF0277BD, StatusActivity.class},
+        {"Checklists", 0xFF2E7D32, ChecklistActivity.class},
+        {"Timetable", 0xFF6A1B9A, TimetableActivity.class},
+        {"Bill Helper", 0xFFEF6C00, BillHelperActivity.class},
+        {"Braille", 0xFF3E2723, BrailleActivity.class},
+        {"Image and PDF Resizer", 0xFF455A64, ResizerActivity.class},
+        {"Doc Helper", 0xFF3949AB, DocHelperActivity.class},
+        {"Audio Editor", 0xFF00695C, AudioEditorActivity.class},
+        {"AI Image Describer", 0xFF6A1B9A, ImageDescriberActivity.class},
+        {"Text to Audio", 0xFF00838F, TtaActivity.class},
+    };
 
     private android.view.View drawer, main;
     private Button openDrawerBtn, updateBtn;
@@ -73,14 +114,17 @@ public class MainActivity extends Activity {
         final android.content.SharedPreferences up = getSharedPreferences("update", MODE_PRIVATE);
         if (!UpdateActivity.enabled(this)) return;
         String known = up.getString("latest", "");
-        if (!known.isEmpty() && UpdateActivity.newer(known, UpdateActivity.installedVersion(this))) showUpdate(known);
+        if (!known.isEmpty() && UpdateActivity.newer(known, UpdateActivity.installedVersion(this))) {
+            showUpdate(known);
+            UpdateNotifier.announce(this, known);
+        }
         if (System.currentTimeMillis() - up.getLong("last", 0) < 24L * 3600 * 1000) return;
         new Thread(new Runnable() {
             @Override public void run() {
                 try {
                     final UpdateActivity.Info i = UpdateActivity.check(MainActivity.this);
                     up.edit().putLong("last", System.currentTimeMillis()).putString("latest", i.newer ? i.version : "").apply();
-                    if (i.newer) runOnUiThread(new Runnable() { @Override public void run() { showUpdate(i.version); } });
+                    if (i.newer) runOnUiThread(new Runnable() { @Override public void run() { showUpdate(i.version); UpdateNotifier.announce(MainActivity.this, i.version); } });
                 } catch (Exception ignored) {}
             }
         }).start();
@@ -96,20 +140,34 @@ public class MainActivity extends Activity {
     static final String[] CATS = {"DocSpace", "LensLab", "WordFlow", "SoundBox", "LifeHub"};
     static final int[] CAT_COLORS = {0xFF1E88E5, 0xFF00897B, 0xFF283593, 0xFFD84315, 0xFF2E7D32};
     static final String[][] CAT_ITEMS = {
-        {"Document Reader", "Document Analyzer", "Document Converter", "Document Creator", "PDF Tools"},
-        {"Image Describer", "Text Reader", "Selfie", "Scanner", "Color Identifier", "QR Codes"},
+        {"Document Reader", "Document Analyzer", "Document Converter", "Document Creator", "PDF Tools", "Image and PDF Resizer", "Doc Helper", "Text to Audio"},
+        {"AI Image Describer", "Text Reader", "Selfie", "Scanner", "Color Identifier", "QR Codes"},
         {"Text Tools", "Text Translator", "Notepad"},
-        {"Voice Recorder", "My Player"},
+        {"Voice Recorder", "My Player", "Audio Editor"},
         {"Study Hub", "Reminders", "Clock", "Calculator", "Date Calculator", "Status", "Checklists", "Timetable", "Bill Helper", "Braille", "Link Saver", "Password Saver", "Unit Converter"}};
 
     static Class<?> targetFor(String name) {
-        for (int i = 0; i < NAMES.length; i++) if (NAMES[i].equals(name)) return TARGETS[i];
+        for (Object[] f : FEATURES) if (name.equals(f[0])) return (Class<?>) f[2];
         return null;
     }
 
     static int colorFor(String name) {
-        for (int i = 0; i < NAMES.length; i++) if (NAMES[i].equals(name)) return COLORS[i];
+        for (Object[] f : FEATURES) if (name.equals(f[0])) return (Integer) f[1];
         return 0xFF455A64;
+    }
+
+    /**
+     * The check that would have caught the missing describer screen: every name in a category has a
+     * screen, nothing is listed twice, and nothing has a screen with no way in. Null when all is well.
+     */
+    static String featureTableProblem() {
+        java.util.Set<String> listed = new java.util.HashSet<String>();
+        for (String[] cat : CAT_ITEMS) for (String n : cat) {
+            if (targetFor(n) == null) return "No screen for " + n;
+            if (!listed.add(n)) return "Listed twice: " + n;
+        }
+        for (Object[] f : FEATURES) if (!listed.contains((String) f[0])) return "No way in to " + f[0];
+        return null;
     }
 
     private void addFeatures(LinearLayout box, final boolean closeFirst) {

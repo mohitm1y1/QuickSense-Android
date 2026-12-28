@@ -40,12 +40,12 @@ public class TranslatorActivity extends Activity {
     private final Handler main = new Handler(Looper.getMainLooper());
     private EditText input;
     private Button fromBtn;
+    private Button swap;
     private Button toBtn;
     private Button go;
     private TextView status;
     private TextView result;
     private LinearLayout actions;
-    private SharedPreferences prefs;
     private String from; // "auto" or a code
     private String to;
     private String resultText = "";
@@ -98,11 +98,12 @@ public class TranslatorActivity extends Activity {
     protected void onCreate(Bundle b) {
         AppSettings.applyTheme(this);
         super.onCreate(b);
-        prefs = getSharedPreferences("translator", Context.MODE_PRIVATE);
-        from = prefs.getString("from", "auto");
-        to = prefs.getString("to", "hi");
+        // Both languages come from Settings, the same pair the picture describer uses, so this screen
+        // translates straight away with no picking first. A change here is a change in Settings too.
+        from = LangStore.source(this);
+        to = LangStore.target(this);
         LinearLayout body = Ui.page(this, "Text Translator", "Translate text between languages on your phone. "
-                + "Enter the text, choose the From language or leave it on Auto-detect, choose the To language, then press Translate. "
+                + "Type or paste the text and press Translate. The From and To languages are already set from Settings, and the two buttons under Translate change them here. "
                 + "The result is read out, and you can copy it or hear it spoken. "
                 + "Each language is downloaded once, about 30 MB, and needs internet that one time. After that translation works offline.");
         body.addView(Ui.text(this, "Enter text", 18, true));
@@ -142,14 +143,24 @@ public class TranslatorActivity extends Activity {
             @Override
             public void afterTextChanged(android.text.Editable e) { scheduleDetect(); }
         });
+        // Translate first, because the languages are already chosen for him. The two fields sit
+        // under it, always visible, with Swap languages after them.
+        go = Ui.bigButton(this, "Translate", "Translate", 0xFF2E7D32);
+        body.addView(go);
+        swap = Ui.bigButton(this, "Swap languages", "Swap languages", 0xFF6A1B9A);
+        swap.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                LangStore.swapTarget(TranslatorActivity.this);
+                refreshLangs();
+            }
+        });
         fromBtn = Ui.bigButton(this, fromLabel(), "From language", 0xFF546E7A);
         toBtn = Ui.bigButton(this, toLabel(), "To language", 0xFF546E7A);
         fromBtn.setTextSize(18);
         toBtn.setTextSize(18);
         body.addView(fromBtn);
         body.addView(toBtn);
-        go = Ui.bigButton(this, "Translate", "Translate", 0xFF2E7D32);
-        body.addView(go);
+        body.addView(swap);
         status = Ui.text(this, "", 18, true);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         body.addView(status);
@@ -228,25 +239,20 @@ public class TranslatorActivity extends Activity {
     private String toLabel() { return "To language: " + name(to) + ". Press to change"; }
 
     private void choose(final boolean isFrom) {
-        int off = isFrom ? 1 : 0;
-        String[] names = new String[LANGS.length + off];
-        int cur = 0;
-        if (isFrom) names[0] = "Auto-detect";
-        for (int i = 0; i < LANGS.length; i++) {
-            names[i + off] = LANGS[i][1];
-            if (LANGS[i][0].equals(isFrom ? from : to)) cur = i + off;
-        }
-        final int fo = off;
-        new AlertDialog.Builder(this).setTitle(isFrom ? "From language" : "To language").setSingleChoiceItems(names, cur, new DialogInterface.OnClickListener() {
-            @Override
-            public void onClick(DialogInterface dlg, int which) {
-                String code = (isFrom && which == 0) ? "auto" : LANGS[which - fo][0];
-                if (isFrom) { from = code; prefs.edit().putString("from", from).apply(); fromBtn.setText(fromLabel()); }
-                else { to = code; prefs.edit().putString("to", to).apply(); toBtn.setText(toLabel()); }
-                dlg.dismiss();
-                status.setText((isFrom ? "From " : "To ") + name(code.equals("auto") ? "auto" : code).replace("auto", "Auto-detect") + ".");
-            }
-        }).setNegativeButton("Cancel", null).show();
+        LangPick.pick(this, isFrom, new Runnable() {
+            @Override public void run() { refreshLangs(); }
+        });
+    }
+
+    /** Reads the pair back after a change, so the screen and Settings always agree. */
+    private void refreshLangs() {
+        from = LangStore.source(this);
+        to = LangStore.target(this);
+        fromBtn.setText(fromLabel());
+        toBtn.setText(toLabel());
+        String msg = "From " + LangStore.name(from) + ", to " + LangStore.name(to) + ".";
+        status.setText(msg);
+        status.announceForAccessibility(msg);
     }
 
     private void translate() {

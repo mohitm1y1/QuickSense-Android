@@ -99,6 +99,9 @@ final class OpenUtil {
         if (e.equals("zip") || (mime != null && (mime.equals("application/zip") || mime.equals("application/x-zip-compressed") || mime.equals("application/x-zip")))) return "zip";
         if ((mime != null && (mime.startsWith("audio/") || mime.equals("application/ogg")))
                 || e.matches("mp3|m4a|wav|ogg|oga|opus|aac|flac|amr|3gp|wma|mka")) return "audio";
+        // Every picture format the phone can show, so a share from WhatsApp or a gallery "Open with" lands here.
+        if ((mime != null && mime.startsWith("image/"))
+                || e.matches("jpg|jpeg|png|webp|gif|bmp|heic|heif|avif|tif|tiff|dng|jfif")) return "image";
         return null;
     }
 

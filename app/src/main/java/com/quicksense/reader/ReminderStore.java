@@ -130,6 +130,45 @@ final class ReminderStore {
         }
     }
 
+    /** What a restore left: how many reminders came back, how many are set, how many have passed. */
+    static final class RestoreReport {
+        int total, scheduled, expired;
+        String words() {
+            if (total == 0) return "There were no reminders in the backup.";
+            StringBuilder sb = new StringBuilder();
+            sb.append(total).append(total == 1 ? " reminder was restored. " : " reminders were restored. ");
+            sb.append(scheduled).append(scheduled == 1 ? " was scheduled. " : " were scheduled. ");
+            if (expired == 0) sb.append("None have passed.");
+            else sb.append(expired).append(expired == 1 ? " has already passed." : " have already passed.");
+            return sb.toString();
+        }
+    }
+
+    /**
+     * After a restore: reload what came back, set the ones still to come, leave the passed ones in the
+     * list without setting them, and count both. Scheduling uses each reminder's own request code, so
+     * running this twice updates the same alarm instead of adding a second one.
+     */
+    static synchronized RestoreReport afterRestore(Context c) {
+        RestoreReport r = new RestoreReport();
+        long now = System.currentTimeMillis();
+        List<Item> items = list(c);
+        r.total = items.size();
+        for (Item it : items) {
+            if (it.repeat > 0) {
+                if (it.time <= now) advance(c, it.id);
+                schedule(c, it);
+                r.scheduled++;
+            } else if (it.time > now) {
+                schedule(c, it);
+                r.scheduled++;
+            } else {
+                r.expired++;
+            }
+        }
+        return r;
+    }
+
     /** After a restart: set every future reminder again. Past ones stay in the list. */
     static void rescheduleAll(Context c) {
         long now = System.currentTimeMillis();

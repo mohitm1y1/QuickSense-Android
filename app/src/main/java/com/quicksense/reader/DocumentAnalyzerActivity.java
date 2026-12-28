@@ -194,6 +194,7 @@ public class DocumentAnalyzerActivity extends Activity {
                 DocumentHandle doc = null;
                 try {
                     if ("pdf".equals(type)) doc = new PdfDoc(file);
+                    else if ("pptx".equals(type)) doc = new PptxDoc(DocumentAnalyzerActivity.this, file);
                     else {
                         List<String> blocks;
                         if ("docx".equals(type)) blocks = DocParsers.docxBlocks(file);

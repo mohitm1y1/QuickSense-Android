@@ -34,7 +34,7 @@ import java.util.Locale;
 /** Scanner: photo of a page, text read on the phone, read aloud, saved to the library. */
 public class ScannerActivity extends CamActivity {
     private ImageCapture capture;
-    private TextRecognizer ocr;
+    private OcrReader ocr;
     private final List<String> pages = new ArrayList<String>();
     private TextView result;
     private LinearLayout actions;
@@ -58,7 +58,7 @@ public class ScannerActivity extends CamActivity {
 
     @Override
     protected void buildControls(LinearLayout box) {
-        ocr = TextRecognition.getClient(new DevanagariTextRecognizerOptions.Builder().build());
+        ocr = new OcrReader();
         shoot = Ui.bigButton(this, "Scan page", "Scan page", 0xFF0277BD);
         box.addView(shoot);
         result = Ui.text(this, "", 20, true);
@@ -133,10 +133,11 @@ public class ScannerActivity extends CamActivity {
                         status.setText("Reading the text.");
                         try {
                             InputImage img = InputImage.fromFilePath(ScannerActivity.this, Uri.fromFile(f));
-                            ocr.process(img).addOnSuccessListener(new OnSuccessListener<Text>() {
+                            ocr.readTextAsync(img, new OcrReader.Callback() {
                                 @Override
-                                public void onSuccess(Text t) {
+                                public void onText(Text t) {
                                     busy = false;
+                                    if (t == null) { say("The text could not be read. Try again.", true); return; }
                                     String s = t.getText() == null ? "" : t.getText().trim();
                                     f.delete();
                                     if (s.isEmpty()) { say("No text found. Move closer, add light and try again.", true); return; }
@@ -146,9 +147,6 @@ public class ScannerActivity extends CamActivity {
                                     status.setText("Page " + pages.size() + " scanned.");
                                     speakText("Page " + pages.size() + " scanned. " + s);
                                 }
-                            }).addOnFailureListener(new OnFailureListener() {
-                                @Override
-                                public void onFailure(Exception e) { busy = false; say("The text could not be read. Try again.", true); }
                             });
                         } catch (Exception e) {
                             busy = false;

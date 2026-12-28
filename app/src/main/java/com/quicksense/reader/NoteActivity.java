@@ -28,6 +28,8 @@ public class NoteActivity extends Activity {
     private EditText bodyField;
     private String curTitle = "";
     private String curBody = "";
+    /** A draft kept from the last time this note was open, before it was saved. */
+    private boolean draftRestored;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -41,6 +43,27 @@ public class NoteActivity extends Activity {
         NotepadStore.Note n = NotepadStore.findNote(c, noteId);
         if (n != null) { curTitle = n.title; curBody = n.body; }
         else if (noteId != null) { finish(); return; }
+        // A rotation or a return to this screen must not lose what was typed.
+        if (editing) {
+            String t = null, bd = null;
+            if (b != null && b.containsKey("draft_title")) {
+                t = b.getString("draft_title");
+                bd = b.getString("draft_body");
+            } else {
+                android.content.SharedPreferences dp = getSharedPreferences("note_draft", MODE_PRIVATE);
+                String dcat = dp.getString("cat", "");
+                String dnote = dp.getString("note", "");
+                if (catId.equals(dcat) && (noteId == null ? dnote.isEmpty() : noteId.equals(dnote))) {
+                    t = dp.getString("title", null);
+                    bd = dp.getString("body", null);
+                }
+            }
+            if (t != null || bd != null) {
+                curTitle = t == null ? curTitle : t;
+                curBody = bd == null ? curBody : bd;
+                draftRestored = true;
+            }
+        }
         build(c.name);
     }
 
@@ -52,6 +75,7 @@ public class NoteActivity extends Activity {
         if (editing) {
             body.addView(Ui.text(this, "Title", 18, true));
             titleField = new EditText(this);
+            titleField.setId(101);
             titleField.setText(curTitle);
             titleField.setContentDescription("Title");
             titleField.setSingleLine(true);
@@ -59,6 +83,7 @@ public class NoteActivity extends Activity {
             body.addView(titleField);
             body.addView(Ui.text(this, "Note text", 18, true));
             bodyField = new EditText(this);
+            bodyField.setId(102);
             bodyField.setText(curBody);
             bodyField.setContentDescription("Note text");
             bodyField.setMinLines(8);
@@ -76,7 +101,7 @@ public class NoteActivity extends Activity {
             });
             cancel.setOnClickListener(new View.OnClickListener() {
                 @Override
-                public void onClick(View v) { finish(); }
+                public void onClick(View v) { confirmDiscard(); }
             });
             return;
         }
@@ -164,6 +189,64 @@ public class NoteActivity extends Activity {
         });
     }
 
+    /** True when what is on the screen differs from what is stored. */
+    private boolean changed() {
+        if (!editing) return false;
+        String t = titleField == null ? curTitle : titleField.getText().toString();
+        String bd = bodyField == null ? curBody : bodyField.getText().toString();
+        return !t.equals(curTitle) || !bd.equals(curBody);
+    }
+
+    private void clearDraft() {
+        getSharedPreferences("note_draft", MODE_PRIVATE).edit().clear().apply();
+        draftRestored = false;
+    }
+
+    /** Leaving with unsaved words: Save, Discard, or stay here. */
+    private void confirmDiscard() {
+        if (!changed()) { clearDraft(); finish(); return; }
+        new AlertDialog.Builder(this).setTitle("You have unsaved changes")
+                .setMessage("This note has not been saved. Save it, discard what you typed, or carry on editing.")
+                .setPositiveButton("Save", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface dlg, int w) { save(); }
+                })
+                .setNeutralButton("Discard", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface dlg, int w) { clearDraft(); finish(); }
+                })
+                .setNegativeButton("Continue editing", null).show();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (editing && changed()) { confirmDiscard(); return; }
+        super.onBackPressed();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        if (editing) {
+            out.putString("draft_title", titleField == null ? curTitle : titleField.getText().toString());
+            out.putString("draft_body", bodyField == null ? curBody : bodyField.getText().toString());
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (!editing) return;
+        String t = titleField == null ? curTitle : titleField.getText().toString();
+        String bd = bodyField == null ? curBody : bodyField.getText().toString();
+        if (t.equals(curTitle) && bd.equals(curBody)) return;
+        // Kept on the phone as well as in the saved state, so a kill in the background loses nothing.
+        getSharedPreferences("note_draft", MODE_PRIVATE).edit()
+                .putString("cat", catId == null ? "" : catId)
+                .putString("note", noteId == null ? "" : noteId)
+                .putString("title", t)
+                .putString("body", bd)
+                .apply();
+    }
+
     private void save() {
         String t = titleField.getText().toString().trim();
         String bd = bodyField.getText().toString();
@@ -180,7 +263,15 @@ public class NoteActivity extends Activity {
         n.title = t;
         n.body = bd;
         n.time = System.currentTimeMillis();
-        if (!NotepadStore.save(this, cats)) { status.setText("The note could not be saved."); return; }
+        if (!NotepadStore.save(this, cats)) {
+            String msg = NotepadStore.isDamaged(this)
+                    ? "Your notes could not be loaded, so this note was not saved. Open Notepad and restore the last backup first."
+                    : "The note could not be saved. Nothing was changed on the phone. Try again.";
+            status.setText(msg);
+            status.announceForAccessibility(msg);
+            return;
+        }
+        clearDraft();
         Intent i = new Intent(this, NoteActivity.class);
         i.putExtra("cat", catId);
         i.putExtra("note", n.id);
@@ -198,7 +289,13 @@ public class NoteActivity extends Activity {
                         NotepadStore.Category c = NotepadStore.find(cats, catId);
                         NotepadStore.Note x = NotepadStore.findNote(c, noteId);
                         if (x != null) c.notes.remove(x);
-                        NotepadStore.save(NoteActivity.this, cats);
+                        if (!NotepadStore.save(NoteActivity.this, cats)) {
+                            String msg = "The note could not be deleted. Please try again.";
+                            status.setText(msg);
+                            status.announceForAccessibility(msg);
+                            return;
+                        }
+                        clearDraft();
                         finish();
                     }
                 }).setNegativeButton("Cancel", null).show();

@@ -142,6 +142,7 @@ public class RecordService extends Service {
     private void record(File seg) {
         AudioRecord ar = null;
         AudioRecord mic2 = null;
+        android.media.audiofx.AcousticEchoCanceler aec = null;
         RandomAccessFile out = null;
         long written = 0;
         String endStatus = "paused";
@@ -161,6 +162,12 @@ public class RecordService extends Service {
                 }
             } else {
                 ar = new AudioRecord.Builder().setAudioSource(MediaRecorder.AudioSource.MIC).setAudioFormat(af).setBufferSizeInBytes(size).build();
+                try {
+                    if (android.media.audiofx.AcousticEchoCanceler.isAvailable()) {
+                        aec = android.media.audiofx.AcousticEchoCanceler.create(ar.getAudioSessionId());
+                        if (aec != null) aec.setEnabled(true);
+                    }
+                } catch (Throwable ignored) { }
             }
             if (ar.getState() != AudioRecord.STATE_INITIALIZED) throw new IllegalStateException("not ready");
             out = new RandomAccessFile(seg, "rw");
@@ -205,6 +212,7 @@ public class RecordService extends Service {
             endStatus = "interrupted";
             lastEvent = "Recording was interrupted. Finished parts are kept.";
         } finally {
+            try { if (aec != null) aec.release(); } catch (Exception ignored) {}
             try { if (mic2 != null) { try { mic2.stop(); } catch (Exception ignored) {} mic2.release(); } } catch (Exception ignored) {}
             try { if (ar != null) { try { ar.stop(); } catch (Exception ignored) {} ar.release(); } } catch (Exception ignored) {}
             try {

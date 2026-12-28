@@ -16,6 +16,8 @@ import java.util.List;
 public class LibraryActivity extends Activity {
     private LinearLayout list;
     private TextView status;
+    /** The recovery offer is made once per visit to this screen, not on every refresh. */
+    private boolean askedRecovery;
     private Button sortButton;
 
     @Override
@@ -71,6 +73,36 @@ public class LibraryActivity extends Activity {
     protected void onResume() {
         super.onResume();
         refresh();
+        offerRecovery();
+    }
+
+    /**
+     * A book on the phone that the index does not list is offered back, never deleted. This is what
+     * makes a recovered index safe: falling back to library.json.bak can lose entries, and the files
+     * themselves are still there to be recovered.
+     */
+    private void offerRecovery() {
+        if (askedRecovery) return;
+        final List<java.io.File> unknown = Library.unknownFiles(this);
+        if (unknown.isEmpty()) return;
+        askedRecovery = true;
+        final int n = unknown.size();
+        String msg = n + (n == 1 ? " document was" : " documents were") + " found outside your library index. Recover " + (n == 1 ? "it" : "them") + "?";
+        new AlertDialog.Builder(this).setTitle("Documents found")
+                .setMessage(msg)
+                .setPositiveButton("Recover", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface dlg, int w) {
+                        int added = Library.recover(LibraryActivity.this, unknown);
+                        String said = added == 0
+                                ? "Nothing new was added. Those files are already in your library."
+                                : added + (added == 1 ? " document was recovered." : " documents were recovered.");
+                        status.setText(said);
+                        status.announceForAccessibility(said);
+                        refresh();
+                    }
+                })
+                .setNegativeButton("Not now", null)
+                .show();
     }
 
     private int sortMode() { return getSharedPreferences("library_prefs", MODE_PRIVATE).getInt("sort", 0); }

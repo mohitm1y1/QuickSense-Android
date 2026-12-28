@@ -7,6 +7,7 @@ import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.media.AudioAttributes;
 import android.media.SoundPool;
+import android.media.MediaPlayer;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -80,11 +81,17 @@ public class ReaderActivity extends Activity {
     private String curPath;
     private Button libButton;
     private boolean inLibrary;
-    private String ttsSig = "";
     private final java.util.Set<Integer> ocrPages = new java.util.HashSet<Integer>();
     private final List<int[]> matches = new ArrayList<int[]>(); // {page, offset}
     private int matchIndex = -1;
     private String searchTerm = "";
+
+    // the document being opened, and the last password tried for a locked PDF
+    private File openFile;
+    private String openType;
+    private String openKeyExtra;
+    private String lastPassword;
+    private String openNote;
 
     // current page
     private DocumentHandle.PageContent currentContent;
@@ -93,27 +100,22 @@ public class ReaderActivity extends Activity {
     private Bitmap currentBitmap;
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
-    private TextToSpeech tts;
-    private boolean ttsReady;
-    private boolean speaking;
+    /** Reading aloud lives in its own class; the reader only asks it to start, stop and report. */
+    private final SpeechManager speech = new SpeechManager(new SpeechHost());
     private Button prevB, nextB, pageB;
     private ListenUi listen;
     private boolean listenOn, listenPlaying;
     private View readerRoot;
-    private List<String> readChunks = new ArrayList<String>();
-    private int readIx, resumeIx = -1, resumePage = -1;
-    // sleep timer
-    private final Handler sleepHandler = new Handler(Looper.getMainLooper());
-    private boolean sleepOn;
-    private boolean sleepContinue;
-    private int sleepSkips;
-    private long sleepEndAt;
-    private final Runnable sleepEnd = new Runnable() { @Override public void run() { sleepFinished("Sleep timer ended. Reading stopped."); } };
-    private final Runnable sleepOneMinute = new Runnable() { @Override public void run() { if (sleepOn) announce("One minute left on the sleep timer."); } };
+    /** The sleep timer lives in its own class; the reader only asks it to start, stop and carry on. */
+    private final SleepTimerManager sleep = new SleepTimerManager(new SleepHost());
     private SoundPool soundPool;
     private int flipSound;
+    /** A slide's own sound, which plays instead of the page turn sound. */
+    private MediaPlayer slideSound;
+    /** True when the page turn sound is still owed for the page being loaded. */
+    private boolean pendingFlip;
     private boolean flipLoaded;
-    private TextRecognizer ocr;
+    private OcrReader ocr;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -194,7 +196,7 @@ public class ReaderActivity extends Activity {
         // A book opened from the library already has its key: show Remove from library at once.
         if (keyExtra != null && !keyExtra.isEmpty()) setLibraryState(true);
 
-        ocr = TextRecognition.getClient(new DevanagariTextRecognizerOptions.Builder().build());
+        ocr = new OcrReader();
         setupSound();
         setupTts();
 
@@ -251,15 +253,23 @@ public class ReaderActivity extends Activity {
             public void onClick(View v) { openListen(); }
         });
 
+        openFile = file;
+        openType = type;
+        openKeyExtra = keyExtra;
+        beginOpen(new String[] {null});
+    }
+
+    /** Opens the document in the background. The password is used only when the PDF is locked. */
+    private void beginOpen(final String[] passwords) {
         setTop("Opening " + bookName + " ...");
         worker.execute(new Runnable() {
             @Override
             public void run() {
                 try {
-                    String k = keyExtra;
-                    if (k == null || k.isEmpty()) k = Library.sha1(file);
+                    String k = openKeyExtra;
+                    if (k == null || k.isEmpty()) k = Library.sha1(openFile);
                     final String bookKey = k;
-                    final DocumentHandle opened = openDocument(file, type);
+                    final DocumentHandle opened = openWithTries(passwords);
                     runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
@@ -276,7 +286,27 @@ public class ReaderActivity extends Activity {
                             int start = getSharedPreferences(POS, MODE_PRIVATE).getInt(docKey, 0);
                             if (start < 0 || start >= pageCount) start = 0;
                             if (start > 0) resumeNote = "Resuming at page " + (start + 1) + " of " + pageCount;
+                            if (openNote != null && resumeNote == null) resumeNote = openNote;
+                            int sp = getIntent().getIntExtra("startPage", -1);
+                            final String ft = getIntent().getStringExtra("findText");
+                            if (sp >= 0 && sp < pageCount) { start = sp; resumeNote = null; }
                             goToPage(start, false);
+                            if (sp < 0 && ft != null && !ft.isEmpty()) {
+                                final DocumentHandle dd = opened;
+                                worker.execute(new Runnable() { @Override public void run() {
+                                    final String low = ft.toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
+                                    for (int p = 0; p < dd.pageCount(); p++) {
+                                        try {
+                                            String t = dd.load(p).plain;
+                                            if (t != null && t.toLowerCase(Locale.ROOT).replaceAll("\\s+", " ").contains(low)) {
+                                                final int fp = p;
+                                                runOnUiThread(new Runnable() { @Override public void run() { if (!isDestroyed()) goToPage(fp, false); } });
+                                                return;
+                                            }
+                                        } catch (Throwable ignored) { }
+                                    }
+                                } });
+                            }
                         }
                     });
                 } catch (final Throwable e) {
@@ -284,8 +314,10 @@ public class ReaderActivity extends Activity {
                     runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
+                            if (isPasswordError(e)) { askPassword(); return; }
                             setTop(big ? "Sorry, this document is too large for this phone to open."
-                                    : "Sorry, this document could not be opened. It may be damaged or password protected.");
+                                    : "Sorry, this document could not be opened. " + openFailure(e)
+                                    + (openFile == null ? "" : " File size " + openFile.length() + " bytes."));
                         }
                     });
                 }
@@ -293,8 +325,131 @@ public class ReaderActivity extends Activity {
         });
     }
 
-    private DocumentHandle openDocument(File file, String type) throws Exception {
+    /** Tries each password in turn. A wrong password moves to the next one; any other failure stops at once. */
+    private DocumentHandle openWithTries(String[] tries) throws Exception {
+        Throwable last = null;
+        for (int i = 0; i < tries.length; i++) {
+            try {
+                DocumentHandle h = openDocument(openFile, openType, tries[i]);
+                if (i > 0 && i < TRY_NOTES.length) openNote = "Opened with the password " + TRY_NOTES[i] + ".";
+                return h;
+            } catch (Throwable e) {
+                last = e;
+                if (!isPasswordError(e)) throw e;
+            }
+        }
+        if (last instanceof Exception) throw (Exception) last;
+        throw new Exception("This PDF could not be opened.");
+    }
+
+    /** What each password attempt after the first one was, for the note shown once a book opens. */
+    private static final String[] TRY_NOTES = {null, "without the spaces at the ends", "in capitals", "in small letters"};
+
+    /** Asks for the password of a locked PDF, then tries to open it again with it. */
+    private void askPassword() {
+        final boolean again = lastPassword != null;
+        setTop(again ? "That password did not open this PDF. Try again." : "This PDF is locked. Type its password.");
+        float d = getResources().getDisplayMetrics().density;
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(Math.round(20 * d), Math.round(12 * d), Math.round(20 * d), 0);
+        TextView hint = Ui.text(this, passwordHint(), 18, true);
+        hint.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        box.addView(hint);
+        final EditText pw = new EditText(this);
+        pw.setHint("Password");
+        pw.setContentDescription("Password");
+        pw.setSingleLine(true);
+        pw.setTextSize(20);
+        pw.setInputType(passwordInput(false));
+        box.addView(pw);
+        final android.widget.CheckBox show = new android.widget.CheckBox(this);
+        show.setText("Show password while typing");
+        show.setContentDescription("Show password while typing");
+        show.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton b, boolean on) {
+                int pos = pw.getSelectionEnd();
+                pw.setInputType(passwordInput(on));
+                if (pos >= 0) pw.setSelection(Math.min(pos, pw.getText().length()));
+            }
+        });
+        box.addView(show);
+        AlertDialog.Builder b = new AlertDialog.Builder(this);
+        b.setTitle("Password needed");
+        b.setView(box);
+        b.setPositiveButton("Open", null);
+        b.setNegativeButton("Cancel", null);
+        final AlertDialog dlg = b.create();
+        dlg.show();
+        dlg.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                String p = pw.getText().toString();
+                if (p.trim().isEmpty()) {
+                    pw.setError("Type the password first.");
+                    pw.announceForAccessibility("Type the password first.");
+                    return;
+                }
+                lastPassword = p;
+                dlg.dismiss();
+                // Tried in this order: as typed, without spaces at the ends, in capitals, in small letters.
+                beginOpen(new String[] {p, p.trim(), p.trim().toUpperCase(Locale.ROOT), p.trim().toLowerCase(Locale.ROOT)});
+            }
+        });
+        dlg.getButton(DialogInterface.BUTTON_NEGATIVE).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                dlg.dismiss();
+                setTop("This PDF is locked, so it was not opened.");
+                announce("This PDF is locked, so it was not opened.");
+            }
+        });
+        pw.requestFocus();
+        dlg.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+    }
+
+    /** The password box, with the keyboard's suggestions off so it cannot change the password. */
+    private static int passwordInput(boolean visible) {
+        return InputType.TYPE_CLASS_TEXT
+                | (visible ? InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD : InputType.TYPE_TEXT_VARIATION_PASSWORD)
+                | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
+    }
+
+    /** The line above the password box. After a failure it says what was tried, so a stray space or a wrong case shows. */
+    private String passwordHint() {
+        if (lastPassword == null) return "This PDF is locked with a password. Capitals matter. Type the password, then press Open.";
+        String p = lastPassword;
+        StringBuilder b = new StringBuilder("That password did not open this PDF. You typed ");
+        b.append(p.length()).append(p.length() == 1 ? " character" : " characters");
+        if (!p.isEmpty()) b.append(", starting ").append(p.charAt(0)).append(" and ending ").append(p.charAt(p.length() - 1));
+        b.append(". ");
+        if (!p.equals(p.trim())) b.append("It has a space at one end. ");
+        if (openFile != null) b.append("File size ").append(openFile.length()).append(" bytes. ");
+        b.append("Capitals matter. Type it again.");
+        return b.toString();
+    }
+
+    /** True only when the PDF library itself rejected the password. */
+    private static boolean isPasswordError(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t.getClass().getSimpleName().equals("InvalidPasswordException")) return true;
+            if (t.getCause() == t) break;
+        }
+        return false;
+    }
+
+    /** The reason an open failed, in one line, for the screen. */
+    private static String openFailure(Throwable e) {
+        String m = e.getMessage();
+        if (m == null || m.trim().isEmpty()) m = e.getClass().getSimpleName();
+        if (m.length() > 200) m = m.substring(0, 200);
+        return m;
+    }
+
+    private DocumentHandle openDocument(File file, String type, String password) throws Exception {
         if ("pdf".equals(type)) return new PdfDoc(file);
+        if ("pptx".equals(type)) return new PptxDoc(this, file);
         List<String> blocks;
         if ("docx".equals(type)) blocks = DocParsers.docxBlocks(file);
         else if ("epub".equals(type)) blocks = DocParsers.epubBlocks(file);
@@ -325,9 +480,11 @@ public class ReaderActivity extends Activity {
             return;
         }
         stopSpeaking();
+        stopSlideSound();
         currentPage = page;
         final int myToken = ++token;
-        if (sound) playFlip();
+        // The sound is played once the page is known, because a slide may carry its own.
+        pendingFlip = sound;
         setTop("Loading page " + (page + 1) + " of " + pageCount + " ...");
         setPageButton();
         final DocumentHandle d = doc;
@@ -370,6 +527,7 @@ public class ReaderActivity extends Activity {
     private void showPage(int page, DocumentHandle.PageContent pc, Bitmap bmp, String note) {
         Bitmap old = currentBitmap;
         currentContent = pc;
+        playPageSound(pc);
         currentBitmap = bmp;
         pageNote = note;
         readerText = doc.isPdf() ? TextTools.reflow(pc.plain) : pc.plain;
@@ -382,7 +540,7 @@ public class ReaderActivity extends Activity {
         } else {
             announce("Page " + (page + 1) + " of " + pageCount);
         }
-        if (note == null || !note.startsWith("Scanned page, recognizing")) maybeAutoRead();
+        if (note == null || !note.startsWith("Scanned page, recognizing")) sleep.maybeAutoRead();
     }
 
     private void setTop(CharSequence t) {
@@ -419,6 +577,10 @@ public class ReaderActivity extends Activity {
             if (htmlItems == null) plainItems = TextTools.plainLines(currentContent.plain);
             boolean showImage = pdf && currentBitmap != null;
             if (showImage) {
+                android.view.ViewGroup box = (android.view.ViewGroup) pageImage.getParent();
+                int want = AppSettings.pictureFirst(this) ? 0 : box.indexOfChild(pageLines);
+                box.removeView(pageImage);
+                box.addView(pageImage, AppSettings.pictureFirst(this) ? 0 : Math.min(box.getChildCount(), box.indexOfChild(pageLines) + 1));
                 pageImage.setImageBitmap(currentBitmap);
                 pageImage.setContentDescription(null);
                 pageImage.setVisibility(View.VISIBLE);
@@ -463,7 +625,26 @@ public class ReaderActivity extends Activity {
             }
         }
         pageScroll.scrollTo(0, 0);
+        boolean searchHit = pendingFocus && !searchTerm.isEmpty();
         focusSearchHit();
+        if (!searchHit) focusPageStart();
+    }
+
+    /**
+     * Puts the screen reader cursor on the first line of the page, with the page scrolled to the top.
+     * Without this, the line the cursor was on is rebuilt on a page turn and the cursor falls through
+     * to the buttons under the page, near Add to library.
+     */
+    private void focusPageStart() {
+        if (readerMode || pageLines.getChildCount() == 0) return;
+        final View first = pageLines.getChildAt(0);
+        pageScroll.post(new Runnable() {
+            @Override public void run() {
+                if (isDestroyed() || currentContent == null || readerMode) return;
+                pageScroll.scrollTo(0, 0);
+                first.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null);
+            }
+        });
     }
 
     private TextView newLine(boolean heading) {
@@ -562,9 +743,9 @@ public class ReaderActivity extends Activity {
         resumed = true;
         refreshLibraryState();
         boolean wasPlaying = listenOn && listenPlaying;
-        String sigBefore = ttsSig;
+        String sigBefore = speech.signature();
         refreshTts();
-        if (wasPlaying && !sigBefore.equals(ttsSig)) { resumeIx = readIx; resumePage = currentPage; restartWhenReady(0); }
+        if (wasPlaying && !sigBefore.equals(speech.signature())) { speech.setResume(speech.readIndex(), currentPage); restartWhenReady(0); }
         updateVolumeSession();
         updateVolumeReceiver();
     }
@@ -653,44 +834,56 @@ public class ReaderActivity extends Activity {
         runOcr(currentPage, token, true);
     }
 
+    /**
+     * Reads the page as a picture. Two drawings are tried in turn, and the first one that gives any
+     * text wins: a scan that comes out blank, or comes out as something the reader cannot make out,
+     * gets the other renderer before we tell him there is nothing there.
+     */
     private void runOcr(final int page, final int myToken, final boolean manual) {
         final DocumentHandle d = doc;
         if (!(d instanceof PdfDoc)) return;
         worker.execute(new Runnable() {
             @Override
             public void run() {
+                String found = null;
+                boolean drewSomething = false;
                 try {
-                    final Bitmap bmp = ((PdfDoc) d).renderForOcr(page);
-                    runOnUiThread(new Runnable() {
-                        @Override
-                        public void run() {
-                            if (isDestroyed()) { bmp.recycle(); return; }
-                            ocr.process(InputImage.fromBitmap(bmp, 0))
-                                    .addOnSuccessListener(new com.google.android.gms.tasks.OnSuccessListener<Text>() {
-                                        @Override
-                                        public void onSuccess(Text text) {
-                                            bmp.recycle();
-                                            String t = text.getText().trim();
-                                            ocrDone(page, myToken, manual, t,
-                                                    t.isEmpty() ? "No readable text found on this page."
-                                                            : "Text recognized with OCR.");
-                                        }
-                                    })
-                                    .addOnFailureListener(new com.google.android.gms.tasks.OnFailureListener() {
-                                        @Override
-                                        public void onFailure(Exception e) {
-                                            bmp.recycle();
-                                            ocrDone(page, myToken, manual, null, "Text recognition failed on this page.");
-                                        }
-                                    });
+                    for (int attempt = 0; attempt < 2 && found == null; attempt++) {
+                        Bitmap bmp = attempt == 0
+                                ? ((PdfDoc) d).renderAny(page, 2200, true)
+                                : ((PdfDoc) d).renderOther(page, 2200, true);
+                        if (bmp == null) continue;
+                        drewSomething = true;
+                        String t = "";
+                        try {
+                            Text read = ocr.readText(bmp);
+                            t = read == null ? "" : read.getText().trim();
+                        } catch (Throwable ignored) {
+                            t = "";
+                        } finally {
+                            bmp.recycle();
                         }
-                    });
+                        if (!t.isEmpty()) found = t;
+                    }
                 } catch (Exception e) {
-                    runOnUiThread(new Runnable() {
-                        @Override
-                        public void run() { ocrDone(page, myToken, manual, null, "This page could not be read."); }
-                    });
+                    found = null;
                 }
+                final String text = found;
+                final String note;
+                if (found != null) {
+                    note = "Text recognized with OCR.";
+                } else if (drewSomething) {
+                    note = "The page was drawn, but no text was recognized on it.";
+                } else {
+                    note = "This page could not be drawn, so there was no picture to read. "
+                            + "It may use a picture format this phone cannot decode.";
+                }
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        ocrDone(page, myToken, manual, text, note);
+                    }
+                });
             }
         });
     }
@@ -706,118 +899,45 @@ public class ReaderActivity extends Activity {
         pageNote = note;
         applyView();
         announce(note);
-        maybeAutoRead();
+        sleep.maybeAutoRead();
     }
 
     // ------------------------------------------------------------ reading aloud
 
-    private void setupTts() {
-        ttsReady = false;
-        ttsSig = AppSettings.ttsSignature(this);
-        tts = AppSettings.newTts(this, new TextToSpeech.OnInitListener() {
-            @Override
-            public void onInit(int status) {
-                ttsReady = status == TextToSpeech.SUCCESS;
-                if (ttsReady) {
-                    tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
-                        @Override
-                        public void onStart(String id) {
-                            if (id == null) return;
-                            if (id.endsWith("-last")) readIx = Math.max(0, readChunks.size() - 1);
-                            else try { readIx = Integer.parseInt(id.substring(id.lastIndexOf('-') + 1)); } catch (Exception ignored) {}
-                        }
-                        @Override public void onError(String id) { finishedSpeaking(id); }
-                        @Override public void onDone(String id) { finishedSpeaking(id); }
-                    });
-                }
-            }
-        });
+    /** The reader's side of reading aloud: what to read, and what to do when the voice reports back. */
+    private final class SpeechHost implements SpeechManager.Host {
+        @Override public void announce(String message) { ReaderActivity.this.announce(message); }
+        @Override public String pageText() { return readerText; }
+        @Override public int pageIndex() { return currentPage; }
+        @Override public void onPageSpoken() {
+            // The page has been read to the end: carry on when reading was asked for.
+            if (sleep.autoOn()) sleep.advance();
+        }
+        @Override public void onSpeechFailed(int chunk) {
+            // A failure is not the end of the page. Keep the place and say how to continue.
+            listenPlaying = false;
+            sleep.clearContinueAfterPage();
+            refreshListen();
+            announce("Reading failed on page " + (currentPage + 1) + ". Press Play to try again from this paragraph.");
+        }
+        @Override public void onSpeakingChanged() { refreshListen(); }
     }
 
-    private void finishedSpeaking(String id) {
-        if (id != null && id.endsWith("-last")) {
-            runOnUiThread(new Runnable() {
-                @Override
-                public void run() {
-                    speaking = false;
-                    if (sleepOn || (listenOn && listenPlaying)) sleepAdvance();
-                }
-            });
-        }
-    }
+    private void setupTts() { speech.setup(this); }
 
-    private static boolean mostlyDevanagari(String t) {
-        int letters = 0, dev = 0;
-        for (int i = 0; i < t.length() && letters < 400; i++) {
-            char c = t.charAt(i);
-            if (Character.isLetter(c)) {
-                letters++;
-                if (c >= 0x0900 && c <= 0x097F) dev++;
-            }
-        }
-        return letters > 0 && dev * 2 > letters;
-    }
+    private void refreshTts() { speech.refreshIfChanged(this); }
 
-    private void toggleReading() {
-        if (!ttsReady) {
-            announce("Reading aloud is not available yet.");
-            return;
-        }
-        if (speaking) {
-            stopSpeaking();
-            return;
-        }
-        if (readerText.isEmpty()) {
-            announce("There is no text on this page to read.");
-            return;
-        }
-        boolean deva = mostlyDevanagari(readerText);
-        boolean useVoice = false;
-        if (AppSettings.applyVoice(this, tts)) {
-            // The chosen voice is used, unless the page is Hindi and the voice is not.
-            Voice cv = tts.getVoice();
-            String lang = cv == null ? "" : cv.getLocale().getLanguage();
-            useVoice = !deva || lang.equals("hi") || lang.equals("mr") || lang.equals("ne");
-        }
-        if (!useVoice) {
-            Locale loc = deva ? new Locale("hi", "IN") : Locale.getDefault();
-            int r = tts.setLanguage(loc);
-            if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) {
-                tts.setLanguage(Locale.getDefault());
-            }
-        }
-        int max = Math.max(500, Math.min(3500, TextToSpeech.getMaxSpeechInputLength() - 100));
-        List<String> chunks = new ArrayList<String>();
-        chunks.add("Page " + (currentPage + 1) + ".");
-        for (String para : readerText.split("\n+")) {
-            if (para.trim().isEmpty()) continue;
-            chunks.addAll(TextTools.splitLong(para.trim(), max));
-        }
-        speaking = true;
-        readChunks = chunks;
-        int startIx = (resumePage == currentPage && resumeIx > 0 && resumeIx < chunks.size()) ? resumeIx : 0;
-        resumeIx = -1; resumePage = -1;
-        readIx = startIx;
-        refreshListen();
-        for (int i = startIx; i < chunks.size(); i++) {
-            String id = i == chunks.size() - 1 ? "page-last" : "page-" + i;
-            tts.speak(chunks.get(i), i == startIx ? TextToSpeech.QUEUE_FLUSH : TextToSpeech.QUEUE_ADD, null, id);
-        }
-    }
+    /** Starts or stops reading the page. False means it could not start, and the reason was said. */
+    private boolean toggleReading() { return speech.toggle(this); }
 
     private void stopSpeaking() {
-        if (tts != null && speaking) tts.stop();
-        speaking = false;
+        speech.stop();
+        sleep.setReadingWanted(false);
     }
 
+    /** The engine could not speak this paragraph. Nothing advances; the place is kept and he can retry. */
+    /** The paragraph number inside an utterance id, or -1 when it cannot be read. */
     /** Rebuilds the speech engine when engine, voice, speed or pitch changed (for example in Change voice). */
-    private void refreshTts() {
-        if (tts == null || ttsSig.equals(AppSettings.ttsSignature(this))) return;
-        stopSpeaking();
-        try { tts.stop(); tts.shutdown(); } catch (Exception ignored) {}
-        setupTts();
-    }
-
     // ------------------------------------------------------------ library button
 
     private void setLibraryState(boolean in) {
@@ -911,6 +1031,7 @@ public class ReaderActivity extends Activity {
             add(items, acts, "Next match", new Runnable() { public void run() { stepMatch(1); } });
             add(items, acts, "Previous match", new Runnable() { public void run() { stepMatch(-1); } });
         }
+        add(items, acts, "Ask about this page", new Runnable() { public void run() { askAbout(false); } });
         add(items, acts, "Copy this page", new Runnable() { public void run() { copyPage(); } });
         add(items, acts, "Share document", new Runnable() { public void run() { shareDocument(); } });
         add(items, acts, "Document information", new Runnable() { public void run() { showInfo(); } });
@@ -1125,6 +1246,58 @@ public class ReaderActivity extends Activity {
         });
     }
 
+    private void askAbout(final boolean full) {
+        final DocumentHandle d = doc;
+        if (d == null) return;
+        final int pg = currentPage;
+        final int total = pageCount;
+        if (full) announce("Collecting the document text");
+        worker.execute(new Runnable() {
+            @Override public void run() {
+                final int CAP = 1200000;
+                StringBuilder sb = new StringBuilder();
+                boolean cut = false;
+                int used = 0;
+                if (!full) {
+                    try { String t = d.load(pg).plain; if (t != null) sb.append(t); } catch (Throwable ignored) { }
+                    if (sb.length() > 12000) { sb.setLength(12000); cut = true; }
+                    used = 1;
+                } else {
+                    for (int p = 0; p < total; p++) {
+                        String t = "";
+                        try { t = d.load(p).plain; } catch (Throwable ignored) { }
+                        if (t == null) t = "";
+                        String chunk = "[Page " + (p + 1) + "]\n" + t + "\n";
+                        if (sb.length() + chunk.length() > CAP) { cut = true; break; }
+                        sb.append(chunk);
+                        used = p + 1;
+                    }
+                }
+                final String text = sb.toString();
+                final boolean fcut = cut;
+                final int fused = used;
+                String pth = null;
+                if (full) {
+                    try {
+                        java.io.File f = new java.io.File(getCacheDir(), "ask_doc.txt");
+                        java.io.FileOutputStream fo = new java.io.FileOutputStream(f);
+                        fo.write(text.getBytes("UTF-8"));
+                        fo.close();
+                        pth = f.getAbsolutePath();
+                    } catch (Throwable ignored) { }
+                }
+                final String fpath = pth;
+                runOnUiThread(new Runnable() { @Override public void run() {
+                    if (isDestroyed()) return;
+                    android.content.Intent in = new android.content.Intent(ReaderActivity.this, AskActivity.class).putExtra("name", bookName)
+                            .putExtra("full", full).putExtra("cut", fcut).putExtra("pages", fused).putExtra("total", total);
+                    if (fpath != null) in.putExtra("path", fpath); else in.putExtra("text", text);
+                    startActivity(in);
+                } });
+            }
+        });
+    }
+
     private void stepMatch(int dir) {
         if (matches.isEmpty()) return;
         matchIndex = (matchIndex + dir + matches.size()) % matches.size();
@@ -1202,7 +1375,7 @@ public class ReaderActivity extends Activity {
                         d.dismiss();
                         AppSettings.setRate(ReaderActivity.this, values.get(which));
                         announce("Speed " + AppSettings.percent(AppSettings.rate(ReaderActivity.this)));
-                        boolean was = speaking;
+                        boolean was = speech.isSpeaking();
                         refreshTts();
                         if (was) announce("Speed changed. Press Read aloud to continue.");
                     }
@@ -1278,6 +1451,38 @@ public class ReaderActivity extends Activity {
         else flipSound = soundPool.load(this, R.raw.page_flip, 1);
     }
 
+    /**
+     * The page's own sound if it has one, otherwise the page turn sound. A slide's sound replaces the
+     * click, so the two never play over each other.
+     */
+    private void playPageSound(DocumentHandle.PageContent pc) {
+        boolean flip = pendingFlip;
+        pendingFlip = false;
+        if (pc != null && pc.slideSound && pc.slideSoundFile != null && pc.slideSoundFile.exists()) {
+            try {
+                stopSlideSound();
+                slideSound = new MediaPlayer();
+                slideSound.setDataSource(pc.slideSoundFile.getAbsolutePath());
+                slideSound.setOnCompletionListener(new MediaPlayer.OnCompletionListener() {
+                    @Override public void onCompletion(MediaPlayer m) { stopSlideSound(); }
+                });
+                slideSound.prepare();
+                slideSound.start();
+                return;
+            } catch (Throwable e) {
+                stopSlideSound();
+            }
+        }
+        if (flip) playFlip();
+    }
+
+    private void stopSlideSound() {
+        if (slideSound == null) return;
+        try { slideSound.stop(); } catch (Throwable ignored) { }
+        try { slideSound.release(); } catch (Throwable ignored) { }
+        slideSound = null;
+    }
+
     private void playFlip() {
         if (soundPool != null && flipLoaded && AppSettings.pageSound(this)) soundPool.play(flipSound, 1f, 1f, 1, 0, 1f);
     }
@@ -1285,7 +1490,7 @@ public class ReaderActivity extends Activity {
     // ------------------------------------------------------------ sleep timer
 
     private String sleepLeftText() {
-        long left = Math.max(0, sleepEndAt - SystemClock.uptimeMillis());
+        long left = sleep.millisLeft();
         long sec = (left + 999) / 1000;
         long m = sec / 60;
         long r = sec % 60;
@@ -1365,7 +1570,7 @@ public class ReaderActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("Sleep timer").setView(sv)
                 .setPositiveButton("OK", new DialogInterface.OnClickListener() {
                     @Override
-                    public void onClick(DialogInterface dlg, int w) { startSleep(mins[0]); }
+                    public void onClick(DialogInterface dlg, int w) { sleep.start(mins[0]); }
                 }).setNegativeButton("Cancel", null).show();
     }
 
@@ -1378,90 +1583,41 @@ public class ReaderActivity extends Activity {
                 })
                 .setNeutralButton("Cancel timer", new DialogInterface.OnClickListener() {
                     @Override
-                    public void onClick(DialogInterface dlg, int w) { cancelSleep(); }
+                    public void onClick(DialogInterface dlg, int w) { sleep.cancel(); }
                 })
                 .setNegativeButton("Cancel", null).show();
     }
 
-    private void startSleep(int minutes) {
-        sleepHandler.removeCallbacks(sleepEnd);
-        sleepHandler.removeCallbacks(sleepOneMinute);
-        sleepOn = true;
-        sleepSkips = 0;
-        sleepEndAt = SystemClock.uptimeMillis() + minutes * 60000L;
-        sleepHandler.postDelayed(sleepEnd, minutes * 60000L);
-        if (minutes > 1) sleepHandler.postDelayed(sleepOneMinute, (minutes - 1) * 60000L);
-        announce("Sleep timer started for " + minutesText(minutes) + ". Reading aloud starts now and will stop when the time ends.");
-        if (listenOn) listenPlaying = true;
-        refreshListen();
-        if (!speaking) {
-            final int pg = currentPage;
-            sleepHandler.postDelayed(new Runnable() {
-                @Override
-                public void run() { if (sleepOn && !speaking && currentPage == pg) { toggleReading(); } }
-            }, 2500);
-        }
-    }
-
-    private void cancelSleep() {
-        sleepHandler.removeCallbacks(sleepEnd);
-        sleepHandler.removeCallbacks(sleepOneMinute);
-        sleepOn = false;
-        sleepContinue = false;
-        announce("Sleep timer cancelled. Reading will stop at the end of this page.");
-    }
-
-    private void sleepFinished(String msg) {
-        sleepHandler.removeCallbacks(sleepEnd);
-        sleepHandler.removeCallbacks(sleepOneMinute);
-        sleepOn = false;
-        sleepContinue = false;
-        listenPlaying = false;
-        stopSpeaking();
-        refreshListen();
-        announce(msg);
-    }
-
+    /**
+     * Cancelling the timer stops the timer and nothing else. Reading aloud carries on and the pages
+     * still turn, so the announcement says exactly that, with no hidden stop at the end of the page.
+     */
     /** The page has been read to the end while the sleep timer runs: turn to the next page. */
-    private void sleepAdvance() {
-        if (!autoOn()) return;
-        if (sleepOn && SystemClock.uptimeMillis() >= sleepEndAt) { sleepFinished("Sleep timer ended. Reading stopped."); return; }
-        if (currentPage + 1 >= pageCount) {
-            if (sleepOn) sleepFinished("End of the document. Sleep timer stopped.");
-            else { listenPlaying = false; refreshListen(); announce("End of the document."); }
-            return;
-        }
-        sleepContinue = true;
-        goToPage(currentPage + 1, true);
-    }
-
     /** After a page turn made by the sleep timer: start reading it, or skip a page with no text. */
-    private void maybeAutoRead() {
-        if (!autoOn() || !sleepContinue) return;
-        sleepContinue = false;
-        final int pg = currentPage;
-        if (readerText == null || readerText.trim().isEmpty()) {
-            if (++sleepSkips > 5) { sleepFinished("Several pages in a row have no text. Reading stopped."); return; }
-            sleepHandler.postDelayed(new Runnable() {
-                @Override
-                public void run() { if (autoOn() && currentPage == pg) sleepAdvance(); }
-            }, 600);
-            return;
-        }
-        sleepSkips = 0;
-        sleepHandler.postDelayed(new Runnable() {
-            @Override
-            public void run() { if (autoOn() && currentPage == pg && !speaking) toggleReading(); }
-        }, 1500);
+    /** The reader's side of announcements: the Listen screen's status line, or the page itself. */
+    private final class A11yHost implements AccessibilityHelper.Host {
+        @Override public boolean listening() { return listenOn && listen != null; }
+        @Override public void setListenStatus(String message) { if (listen != null) listen.status.setText(message); }
+        @Override public View announceView() { return root; }
     }
 
-    private void announce(String message) {
-        View v = listenOn && listen != null ? listen.view : root;
-        if (listenOn && listen != null) listen.status.setText(message);
-        else v.announceForAccessibility(message);
-    }
+    private final AccessibilityHelper a11y = new AccessibilityHelper(new A11yHost());
 
-    private boolean autoOn() { return sleepOn || (listenOn && listenPlaying); }
+    private void announce(String message) { a11y.announce(message); }
+
+    /** The reader's side of the sleep timer: pages, reading and the Listen screen. */
+    private final class SleepHost implements SleepTimerManager.Host {
+        @Override public void announce(String message) { ReaderActivity.this.announce(message); }
+        @Override public boolean isSpeaking() { return speech.isSpeaking(); }
+        @Override public boolean startReading() { return toggleReading(); }
+        @Override public void stopReading() { stopSpeaking(); listenPlaying = false; }
+        @Override public int pageIndex() { return currentPage; }
+        @Override public boolean hasNextPage() { return currentPage + 1 < pageCount; }
+        @Override public void nextPage() { goToPage(currentPage + 1, true); }
+        @Override public boolean pageHasText() { return readerText != null && !readerText.trim().isEmpty(); }
+        @Override public boolean isListening() { return listenOn && listenPlaying; }
+        @Override public void onTimerChanged() { refreshListen(); }
+    }
 
     // ------------------------------------------------------------ listen screen
 
@@ -1478,13 +1634,15 @@ public class ReaderActivity extends Activity {
         readerRoot = root;
         listenOn = true;
         listenPlaying = true;
+        sleep.setManualPause(false);
+        sleep.setReadingWanted(true);
         listen = new ListenUi(this, "Listen reads this document aloud and turns the pages by itself. Play and Pause control it. "
                 + "Previous page and Next page change page. Sleep timer, Speed and Change voices are above. Navigate Up or Back returns to the page.", new ListenUi.Host() {
             @Override public void onPlayPause() { listenPlayPause(); }
             @Override public void onPrev() { listenTurn(-1); }
             @Override public void onNext() { listenTurn(1); }
             @Override public void onUp() { closeListen(); }
-            @Override public void onSleep() { if (sleepOn) showSleepStatus(); else showSleepSetup(); }
+            @Override public void onSleep() { if (sleep.isOn()) showSleepStatus(); else showSleepSetup(); }
             @Override public void onSpeed() {
                 ListenUi.pickSpeed(ReaderActivity.this, new Runnable() {
                     @Override public void run() { listenSpeedChanged(); }
@@ -1498,29 +1656,39 @@ public class ReaderActivity extends Activity {
             announce("This page has no text yet. Press Next page, or wait if it is being read.");
             listenPlaying = false;
             refreshListen();
-        } else if (!speaking) toggleReading();
+        } else if (!speech.isSpeaking()) toggleReading();
     }
 
     private void closeListen() {
         listenOn = false;
         listenPlaying = false;
+        sleep.setManualPause(false);
         stopSpeaking();
-        resumeIx = -1;
+        speech.clearResume();
         setContentView(readerRoot);
         announce("Page " + (currentPage + 1) + " of " + pageCount);
     }
 
     private void listenPlayPause() {
         if (listenPlaying) {
-            resumeIx = readIx; resumePage = currentPage;
+            speech.setResume(speech.readIndex(), currentPage);
             listenPlaying = false;
+            sleep.setManualPause(true);
             stopSpeaking();
             refreshListen();
             announce("Paused");
         } else {
+            sleep.setManualPause(false);
             listenPlaying = true;
             refreshListen();
-            if (!speaking) toggleReading();
+            boolean started = speech.isSpeaking() || toggleReading();
+            if (started) sleep.setReadingWanted(true);
+            if (!started) {
+                listenPlaying = false;
+                refreshListen();
+                // toggleReading has already said why; nothing here claims it is playing.
+                return;
+            }
             announce("Playing");
         }
     }
@@ -1528,15 +1696,15 @@ public class ReaderActivity extends Activity {
     private void listenTurn(int d) {
         int n = currentPage + d;
         if (n < 0 || n >= pageCount) return;
-        resumeIx = -1;
-        if (listenPlaying) sleepContinue = true;
+        speech.clearResume();
+        if (listenPlaying) sleep.continueAfterPageTurn();
         goToPage(n, true);
         refreshListen();
     }
 
     private void listenSpeedChanged() {
         boolean was = listenPlaying;
-        if (was) { resumeIx = readIx; resumePage = currentPage; }
+        if (was) { speech.setResume(speech.readIndex(), currentPage); }
         stopSpeaking();
         refreshTts();
         listen.setSpeedLabel(this);
@@ -1545,11 +1713,11 @@ public class ReaderActivity extends Activity {
     }
 
     private void restartWhenReady(final int tries) {
-        sleepHandler.postDelayed(new Runnable() {
+        sleep.postDelayed(new Runnable() {
             @Override
             public void run() {
-                if (!listenOn || !listenPlaying || speaking) return;
-                if (ttsReady) toggleReading(); else if (tries < 10) restartWhenReady(tries + 1);
+                if (!listenOn || !listenPlaying || speech.isSpeaking()) return;
+                if (speech.isReady()) toggleReading(); else if (tries < 10) restartWhenReady(tries + 1);
             }
         }, 500);
     }
@@ -1564,10 +1732,11 @@ public class ReaderActivity extends Activity {
     protected void onDestroy() {
         super.onDestroy();
         if (isFinishing()) getSharedPreferences("last_open", MODE_PRIVATE).edit().putBoolean("open", false).apply();
-        sleepOn = false;
-        sleepHandler.removeCallbacksAndMessages(null);
+        
+        sleep.stopAll();
         token++;
-        if (tts != null) { tts.stop(); tts.shutdown(); }
+        speech.shutdown();
+        stopSlideSound();
         if (soundPool != null) soundPool.release();
         final DocumentHandle d = doc;
         worker.execute(new Runnable() {

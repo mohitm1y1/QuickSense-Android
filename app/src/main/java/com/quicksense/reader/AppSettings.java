@@ -58,6 +58,9 @@ public final class AppSettings {
     public static boolean defaultReaderView(Context c) { return sp(c).getBoolean("default_reader_view", false); }
     public static void setDefaultReaderView(Context c, boolean v) { sp(c).edit().putBoolean("default_reader_view", v).apply(); }
 
+    public static boolean pictureFirst(Context c) { return sp(c).getBoolean("picture_first", false); }
+    public static void setPictureFirst(Context c, boolean v) { sp(c).edit().putBoolean("picture_first", v).apply(); }
+
     public static boolean startWithLastBook(Context c) { return sp(c).getBoolean("start_last", false); }
     public static void setStartWithLastBook(Context c, boolean v) { sp(c).edit().putBoolean("start_last", v).apply(); }
 
@@ -108,6 +111,62 @@ public final class AppSettings {
     }
 
     /** A TextToSpeech using the chosen engine (or the phone default when none is chosen or it is gone) and speed. */
+    /** Keep a playing file going when the screen turns off. On unless he turns it off. */
+    public static boolean keepPlaying(Context c) { return sp(c).getBoolean("keep_playing", true); }
+
+    public static void setKeepPlaying(Context c, boolean on) { sp(c).edit().putBoolean("keep_playing", on).apply(); }
+
+    /**
+     * What he chose to open one kind of file with, from the "what would you like to do" list. Empty
+     * means he wants to be asked.
+     */
+    public static String remembered(Context c, String kind) {
+        return sp(c).getString("open_with:" + kind, "");
+    }
+
+    public static void setRemembered(Context c, String kind, String target) {
+        sp(c).edit().putString("open_with:" + kind, target == null ? "" : target).apply();
+    }
+
+    public static void forgetRemembered(Context c, String kind) {
+        sp(c).edit().remove("open_with:" + kind).apply();
+    }
+
+    /** The kinds he has made a choice for, in words a person would say. */
+    public static java.util.List<String> rememberedKinds(Context c) {
+        java.util.List<String> out = new java.util.ArrayList<String>();
+        for (String k : new String[] {"audio", "document", "image"}) if (!remembered(c, k).isEmpty()) out.add(k);
+        return out;
+    }
+
+    public static String kindName(String kind) {
+        if ("audio".equals(kind)) return "audio files";
+        if ("image".equals(kind)) return "pictures";
+        return "documents";
+    }
+
+    /** The words for a remembered choice, so he can see what is remembered before clearing it. */
+    public static String targetName(String target) {
+        if ("player".equals(target)) return "My Player";
+        if ("editor".equals(target)) return "Audio Editor";
+        if ("reader".equals(target)) return "Document Reader";
+        if ("analyzer".equals(target)) return "Document Analyzer";
+        if ("converter".equals(target)) return "Document Converter";
+        if ("library".equals(target)) return "Add to library";
+        if ("describer".equals(target)) return "AI Image Describer";
+        if ("textreader".equals(target)) return "Text Reader";
+        if ("scanner".equals(target)) return "Scanner";
+        if ("qr".equals(target)) return "QR Codes";
+        return target;
+    }
+
+    /**
+     * Every setting back to its default, including the file choices remembered for opening files.
+     * The profile, the translation languages and the reader's own place in a book are not settings here
+     * and are left alone.
+     */
+    public static void resetPreferences(Context c) { sp(c).edit().clear().apply(); }
+
     public static TextToSpeech newTts(final Context c, final TextToSpeech.OnInitListener l) {
         String pkg = engine(c);
         boolean ok = false;

@@ -92,13 +92,16 @@ final class WavUtil {
         boolean inputDone = false;
         long fed = 0;
         long ptsBase = 0;
-        byte[] tmp = new byte[16384];
+        byte[] tmp = new byte[65536];
         try {
             boolean done = false;
+            int idle = 0;
             while (!done) {
+                boolean moved = false;
                 if (!inputDone) {
-                    int ib = codec.dequeueInputBuffer(10000);
+                    int ib = codec.dequeueInputBuffer(0);
                     if (ib >= 0) {
+                        moved = true;
                         ByteBuffer bb = codec.getInputBuffer(ib);
                         bb.clear();
                         int n = -1;
@@ -124,7 +127,17 @@ final class WavUtil {
                         }
                     }
                 }
-                int ob = codec.dequeueOutputBuffer(info, 10000);
+                int ob = codec.dequeueOutputBuffer(info, 0);
+                if (ob >= 0 || ob == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) moved = true;
+                if (!moved) {
+                    // Nothing ready in either direction: wait a moment instead of spinning, and do
+                    // not block for ten milliseconds per piece the way this used to.
+                    idle++;
+                    if (idle > 2000) break;
+                    try { Thread.sleep(1); } catch (InterruptedException ignored) { }
+                } else {
+                    idle = 0;
+                }
                 if (ob == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                     track = mux.addTrack(codec.getOutputFormat());
                     mux.start();

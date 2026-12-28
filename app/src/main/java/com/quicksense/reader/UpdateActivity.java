@@ -50,7 +50,7 @@ public class UpdateActivity extends Activity {
     /** Result of one check. */
     static final class Info {
         String version = "", url = "", hash = "", notes = "";
-        boolean newer;
+        boolean newer, hashFromAsset;
         long size;
     }
 
@@ -92,15 +92,66 @@ public class UpdateActivity extends Activity {
         Info i = new Info();
         i.version = o.optString("tag_name", "").replaceFirst("^[vV]", "");
         i.notes = o.optString("body", "");
-        Matcher m = Pattern.compile("(?i)sha-?256[^0-9a-f]{0,20}([0-9a-f]{64})").matcher(i.notes);
-        if (m.find()) i.hash = m.group(1).toLowerCase();
         JSONArray a = o.optJSONArray("assets");
         if (a != null) for (int k = 0; k < a.length(); k++) {
             JSONObject as = a.getJSONObject(k);
-            if (as.optString("name", "").toLowerCase().endsWith(".apk")) { i.url = as.optString("browser_download_url", ""); i.size = as.optLong("size", 0); break; }
+            if (as.optString("name", "").toLowerCase().endsWith(".apk")) {
+                i.url = as.optString("browser_download_url", "");
+                i.size = as.optLong("size", 0);
+                // The asset's own digest is authoritative: it cannot be confused with any other number.
+                i.hash = assetDigest(as);
+                i.hashFromAsset = !i.hash.isEmpty();
+                break;
+            }
         }
+        // Only when the release carries no digest: read the notes, strictly.
+        if (i.hash.isEmpty()) i.hash = hashFromNotes(i.notes);
         i.newer = !i.version.isEmpty() && newer(i.version, installedVersion(c));
         return i;
+    }
+
+    /** The digest GitHub gives for the APK asset itself, as 64 hex characters, or empty. */
+    static String assetDigest(JSONObject asset) {
+        String d = asset.optString("digest", "");
+        if (d == null) return "";
+        d = d.trim().toLowerCase(java.util.Locale.ROOT);
+        if (!d.startsWith("sha256:")) return "";
+        String hex = d.substring(7).trim();
+        return isSha256(hex) ? hex : "";
+    }
+
+    /** True when the text is exactly 64 hex characters. */
+    static boolean isSha256(String s) {
+        if (s == null || s.length() != 64) return false;
+        for (int i = 0; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            boolean hex = (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F');
+            if (!hex) return false;
+        }
+        return true;
+    }
+
+    /**
+     * Reads a checksum from the release notes, only from a line that starts with SHA-256 and holds
+     * nothing but the 64 hex characters after it. A line that mentions a certificate or a signing key
+     * is skipped, so a signing fingerprint can never be mistaken for the file's checksum.
+     */
+    static String hashFromNotes(String body) {
+        if (body == null) return "";
+        for (String line : body.split("\n")) {
+            // GitHub can store CRLF, so a carriage return is removed before the line is judged.
+            String s = line.replace("\r", "").trim();
+            if (s.isEmpty()) continue;
+            String low = s.toLowerCase(java.util.Locale.ROOT);
+            if (low.contains("cert") || low.contains("fingerprint") || low.contains("signing key")) continue;
+            s = s.replaceAll("^[-*+>#\\s]+", "").replaceAll("^[*_`]+", "");
+            low = s.toLowerCase(java.util.Locale.ROOT);
+            int skip = low.startsWith("sha-256") ? 7 : low.startsWith("sha256") ? 6 : -1;
+            if (skip < 0) continue;
+            String rest = s.substring(skip).replaceAll("^[\\s:*_`=\\-]+", "").replaceAll("[\\s*_`.,;]+$", "");
+            if (isSha256(rest)) return rest.toLowerCase(java.util.Locale.ROOT);
+        }
+        return "";
     }
 
     @Override
@@ -158,8 +209,8 @@ public class UpdateActivity extends Activity {
                         newVersion = fi.version; apkUrl = fi.url; hash = fi.hash; apkSize = fi.size;
                         String n = fi.notes.length() > 1500 ? fi.notes.substring(0, 1500) : fi.notes;
                         notes.setText(n.isEmpty() ? "" : "What is new: " + n);
-                        if (apkUrl.isEmpty() || hash.isEmpty()) {
-                            status.setText("Version " + fi.version + " is available, but its release does not have an APK file and a SHA-256 code yet, so it cannot be installed safely from here.");
+                        if (apkUrl.isEmpty()) {
+                            status.setText("Version " + fi.version + " is available, but its release does not have an APK file, so it cannot be installed from here.");
                             return;
                         }
                         status.setText("Update available. Version " + fi.version + (apkSize > 0 ? ". Update size " + mb(apkSize) : "") + ". Press Download and install.");
@@ -230,8 +281,11 @@ public class UpdateActivity extends Activity {
                     in.close();
                     StringBuilder sb = new StringBuilder();
                     for (byte x : md.digest()) sb.append(String.format("%02x", x));
-                    if (!sb.toString().equals(want)) { f.delete(); fail("The downloaded file does not match the published SHA-256 code, so it was deleted and not installed."); return; }
+                    String actual = sb.toString();
+                    // The signing key is the real identity check, so it runs first, before any checksum.
                     if (!sameSigner(f)) { f.delete(); fail("The downloaded app is not signed with the same key as your QuickSense, so it was deleted and not installed."); return; }
+                    if (want.isEmpty()) { askInstallAnyway(); return; }
+                    if (!actual.equals(want)) { f.delete(); fail("The downloaded file does not match the published SHA-256 code, so it was deleted and not installed."); return; }
                     main.post(new Runnable() {
                         @Override public void run() {
                             busy = false;
@@ -245,6 +299,31 @@ public class UpdateActivity extends Activity {
                 }
             }
         }).start();
+    }
+
+    /**
+     * No checksum could be read from the release. The file is signed with the same key, so it is
+     * offered instead of being deleted without a word.
+     */
+    private void askInstallAnyway() {
+        main.post(new Runnable() { @Override public void run() {
+            busy = false;
+            if (isDestroyed()) return;
+            status.setText("The update was downloaded and is signed with the same key as your QuickSense, but its release does not publish a SHA-256 code, so the file could not be checked. Install it anyway, or cancel.");
+            new android.app.AlertDialog.Builder(UpdateActivity.this)
+                    .setTitle("Checksum not found")
+                    .setMessage("This release does not publish a SHA-256 code for the file, so the download could not be checked. It is signed with the same key as your QuickSense.")
+                    .setPositiveButton("Install anyway", new android.content.DialogInterface.OnClickListener() {
+                        @Override public void onClick(android.content.DialogInterface d, int w) { openInstaller(); }
+                    })
+                    .setNegativeButton("Cancel", new android.content.DialogInterface.OnClickListener() {
+                        @Override public void onClick(android.content.DialogInterface d, int w) {
+                            new File(new File(getCacheDir(), "share"), "QuickSense-update.apk").delete();
+                            status.setText("The update was not installed, and the downloaded file was deleted.");
+                        }
+                    })
+                    .show();
+        } });
     }
 
     private void fail(final String m) {

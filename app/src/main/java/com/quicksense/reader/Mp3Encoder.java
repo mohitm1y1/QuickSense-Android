@@ -67,7 +67,9 @@ final class Mp3Encoder {
         gfp.num_channels = channels;
         gfp.in_samplerate = rate;
         gfp.brate = bitrate(rate, channels);
-        gfp.quality = 5;
+        // 0 is the slowest and most thorough, 9 the fastest. One step toward faster than the old 5,
+        // which he agreed to: about a fifth quicker to write, with a small loss he is unlikely to hear.
+        gfp.quality = 6;
         gfp.mode = channels == 1 ? MPEGMode.MONO : MPEGMode.JOINT_STEREO;
         id3.id3tag_init(gfp);
         gfp.write_id3tag_automatic = false;

@@ -18,6 +18,15 @@ import java.util.List;
 public class NotepadActivity extends Activity {
     private LinearLayout listBox;
     private TextView status;
+    /** True while the notes file is unreadable, so nothing is written over it. */
+    private boolean blocked;
+
+    /** Why a save was refused, in words that say what to do about it. */
+    private String saveFailed() {
+        return blocked || NotepadStore.isDamaged(this)
+                ? "Your notes could not be loaded, so nothing was saved. Restore the last backup first."
+                : "Could not save. Nothing was changed on the phone. Try again.";
+    }
 
     @Override
     protected void onCreate(Bundle b) {
@@ -53,7 +62,45 @@ public class NotepadActivity extends Activity {
 
     private void render() {
         listBox.removeAllViews();
-        final List<NotepadStore.Category> cats = NotepadStore.load(this);
+        NotepadStore.Load got = NotepadStore.read(this);
+        if (got.damaged) {
+            // The file is there but unreadable. Nothing is written over it until he chooses.
+            blocked = true;
+            listBox.addView(Ui.text(this, "Your notes could not be loaded. Your existing data has been preserved. "
+                    + (NotepadStore.hasBackup(this)
+                        ? "Press Restore backup to bring back the last saved copy, or Start empty to keep the damaged file and begin again."
+                        : "There is no earlier copy to go back to. Press Start empty to keep the damaged file and begin again."), 18, true));
+            if (NotepadStore.hasBackup(this)) {
+                Button restore = Ui.bigButton(this, "Restore backup", "Restore backup", 0xFF2E7D32);
+                listBox.addView(restore);
+                restore.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        boolean ok = NotepadStore.restoreBackup(NotepadActivity.this);
+                        String msg = ok ? "Restored. Your notes from the last saved copy are back."
+                                : "The last saved copy could not be read either. Nothing was changed.";
+                        status.setText(msg);
+                        status.announceForAccessibility(msg);
+                        render();
+                    }
+                });
+            }
+            Button empty = Ui.bigButton(this, "Start empty", "Start empty and keep the damaged file", 0xFF546E7A);
+            listBox.addView(empty);
+            empty.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    boolean ok = NotepadStore.keepDamagedAndStartEmpty(NotepadActivity.this);
+                    String msg = ok ? "The damaged file is kept on this phone as notepad.json.bad, and the notepad is empty now."
+                            : "The damaged file could not be set aside. Nothing was changed.";
+                    status.setText(msg);
+                    status.announceForAccessibility(msg);
+                    render();
+                }
+            });
+            status.setText("Your notes could not be loaded.");
+            return;
+        }
+        blocked = false;
+        final List<NotepadStore.Category> cats = got.cats;
         if (cats.isEmpty()) {
             listBox.addView(Ui.text(this, "No categories yet. Press Add category.", 18, true));
             return;
@@ -116,6 +163,12 @@ public class NotepadActivity extends Activity {
                 .setPositiveButton("OK", new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface dlg, int w) {
+                        if (blocked) {
+                            String msg = "Your notes could not be loaded, so nothing is saved yet. Restore the backup first.";
+                            status.setText(msg);
+                            status.announceForAccessibility(msg);
+                            return;
+                        }
                         String n = et.getText().toString().trim();
                         if (n.isEmpty()) { status.setText("The name is empty. Nothing was changed."); return; }
                         List<NotepadStore.Category> cats = NotepadStore.load(NotepadActivity.this);
@@ -130,11 +183,11 @@ public class NotepadActivity extends Activity {
                             c.id = NotepadStore.newId();
                             c.name = n;
                             cats.add(c);
-                            status.setText(NotepadStore.save(NotepadActivity.this, cats) ? "Category " + n + " added." : "Could not save.");
+                            status.setText(NotepadStore.save(NotepadActivity.this, cats) ? "Category " + n + " added." : saveFailed());
                         } else {
                             NotepadStore.Category c = NotepadStore.find(cats, id);
                             if (c != null) c.name = n;
-                            status.setText(NotepadStore.save(NotepadActivity.this, cats) ? "Renamed to " + n + "." : "Could not save.");
+                            status.setText(NotepadStore.save(NotepadActivity.this, cats) ? "Renamed to " + n + "." : saveFailed());
                         }
                         render();
                     }
@@ -151,7 +204,7 @@ public class NotepadActivity extends Activity {
                         List<NotepadStore.Category> cats = NotepadStore.load(NotepadActivity.this);
                         NotepadStore.Category x = NotepadStore.find(cats, c.id);
                         if (x != null) cats.remove(x);
-                        status.setText(NotepadStore.save(NotepadActivity.this, cats) ? "Deleted " + c.name + "." : "Could not save.");
+                        status.setText(NotepadStore.save(NotepadActivity.this, cats) ? "Deleted " + c.name + "." : saveFailed());
                         render();
                     }
                 }).setNegativeButton("Cancel", null).show();

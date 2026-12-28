@@ -234,9 +234,6 @@ public class DocReaderActivity extends Activity {
 
     /** The real file name, or when that is only an id (some apps), the document's own title. */
     private String betterName(String name, File copy, String type) {
-        String base = DocMeta.stripExt(name, type);
-        if (!DocMeta.junk(base)) return name;
-        String t = DocMeta.metaTitle(copy, type);
-        return t != null ? t + "." + type : name;
+        return DocMeta.realName(name, copy, type);
     }
 }

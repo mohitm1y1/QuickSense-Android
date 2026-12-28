@@ -16,7 +16,7 @@ import java.util.ArrayList;
 /** Recorder settings: a default for each choice, or Ask every time. */
 public class RecorderSettingsActivity extends Activity {
     private SharedPreferences prefs;
-    private Button fmtB, modeB, chB, qB;
+    private Button fmtB, modeB, chB, qB, sysB;
     private TextView status;
 
     @Override
@@ -34,13 +34,20 @@ public class RecorderSettingsActivity extends Activity {
         chB = Ui.bigButton(this, "", "Default channels", 0xFF1E88E5);
         qB = Ui.bigButton(this, "", "Default quality", 0xFF1E88E5);
         body.addView(fmtB); body.addView(modeB); body.addView(chB); body.addView(qB);
+        sysB = Ui.bigButton(this, "", "Record system sound", 0xFF1E88E5);
+        body.addView(sysB);
+        sysB.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) {
+            boolean on = !prefs.getBoolean("sys_sound", false);
+            prefs.edit().putBoolean("sys_sound", on).apply();
+            refresh();
+            status.setText(on ? "Record system sound is on. Needs Android 10 or newer. Use headphones to avoid echo." : "Record system sound is off."); } });
         fmtB.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) {
             pick("Default format", "d_fmt", new String[] {"ask", "m4a", "wav", "mp3"}, new String[] {"Ask every time", RecTools.formatName("m4a"), RecTools.formatName("wav"), RecTools.formatName("mp3")}); } });
         modeB.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) {
             ArrayList<String> ids = new ArrayList<String>(), names = new ArrayList<String>();
             ids.add("ask"); names.add("Ask every time");
             ids.add("mic"); names.add("Microphone");
-            if (Build.VERSION.SDK_INT >= 29) { ids.add("dual"); names.add("Dual audio, microphone and phone sound"); ids.add("internal"); names.add("Internal audio only"); }
+            if (Build.VERSION.SDK_INT >= 29) { ids.add("internal"); names.add("Internal audio only"); }
             pick("Default mode", "d_mode", ids.toArray(new String[0]), names.toArray(new String[0])); } });
         chB.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) {
             pick("Default channels", "d_ch", new String[] {"ask", "1", "2"}, new String[] {"Ask every time", "Mono", "Stereo"}); } });
@@ -57,6 +64,7 @@ public class RecorderSettingsActivity extends Activity {
 
     private void refresh() {
         String f = prefs.getString("d_fmt", "ask"), m = prefs.getString("d_mode", "ask"), c = prefs.getString("d_ch", "ask"), q = prefs.getString("d_rate", "ask");
+        set(sysB, "Record system sound", prefs.getBoolean("sys_sound", false) ? "On" : "Off");
         set(fmtB, "Default format", f.equals("ask") ? "Ask every time" : f.equals("m4a") ? "M4A" : f.equals("mp3") ? "MP3" : "WAV");
         set(modeB, "Default mode", m.equals("ask") ? "Ask every time" : RecTools.modeName(m));
         set(chB, "Default channels", c.equals("ask") ? "Ask every time" : c.equals("2") ? "Stereo" : "Mono");

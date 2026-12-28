@@ -10,6 +10,8 @@ import android.graphics.BitmapFactory;
 import android.graphics.Matrix;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.speech.tts.TextToSpeech;
 import android.view.View;
 import android.widget.Button;
@@ -21,10 +23,6 @@ import android.widget.Toast;
 import com.google.android.gms.tasks.OnFailureListener;
 import com.google.android.gms.tasks.OnSuccessListener;
 import com.google.mlkit.vision.common.InputImage;
-import com.google.mlkit.vision.label.ImageLabel;
-import com.google.mlkit.vision.label.ImageLabeler;
-import com.google.mlkit.vision.label.ImageLabeling;
-import com.google.mlkit.vision.label.defaults.ImageLabelerOptions;
 import com.google.mlkit.vision.text.Text;
 import com.google.mlkit.vision.text.TextRecognition;
 import com.google.mlkit.vision.text.TextRecognizer;
@@ -34,7 +32,7 @@ import java.io.InputStream;
 import java.util.List;
 import java.util.Locale;
 
-/** Describes a picture on the device, with no network and no account: labels, text in the picture, colors. */
+/** Describes a picture with AI and reads the description out. Text in the picture and QR codes are read on the phone. */
 public class ImageDescriberActivity extends Activity {
     private static final int REQ_PICK = 7;
 
@@ -46,25 +44,33 @@ public class ImageDescriberActivity extends Activity {
     private String fullText = "";
     private TextToSpeech tts;
     private boolean ttsReady, speaking;
-    private TextRecognizer recognizer;
-    private ImageLabeler labeler;
+    private OcrReader recognizer;
     private int token;
+    private Bitmap shown;
+    private LinearLayout aiBox;
+    private boolean aiBusy;
+    private String aiText = "";
+    private String translated = "";
+    private Button fromLangBtn, toLangBtn;
 
     @Override
     protected void onCreate(Bundle b) {
         AppSettings.applyTheme(this);
         super.onCreate(b);
-        LinearLayout body = Ui.page(this, "Image Describer", "Describes a picture on your phone. No internet needed.");
-        Button pick = Ui.bigButton(this, "Choose image", "Choose image from your phone", 0xFF00897B);
+        LinearLayout body = Ui.page(this, "Image Describer", "Describes a picture with AI and reads it out.");
+        // The label is the notice: a screen reader reads it before the picker opens.
+        Button pick = Ui.bigButton(this, "Choose a photo to send for AI description", "Choose a photo to send for AI description", 0xFF00897B);
         body.addView(pick);
-        Button photo = Ui.bigButton(this, "Take a photo", "Take a photo", 0xFF3949AB);
+        Button photo = Ui.bigButton(this, "Take a photo to send for AI description", "Take a photo to send for AI description", 0xFF3949AB);
         body.addView(photo);
         photo.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) { takePhoto(); }
         });
-        body.addView(Ui.text(this, "Everything happens on your phone. Nothing is sent over the internet.", 16, true));
-        status = Ui.text(this, "Choose an image to hear what is in it.", 18, true);
+        body.addView(Ui.text(this, "The picture is sent over the internet to an AI service, which writes the description. Read text in picture and Read QR code work on your phone and send nothing.", 16, true));
+        // The warning is one shared dialog, used by every AI feature, not one per screen.
+        AiNotice.ensure(this);
+        status = Ui.text(this, "Choose a picture. Its description is read out.", 18, true);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         body.addView(status);
         preview = new ImageView(this);
@@ -75,6 +81,9 @@ public class ImageDescriberActivity extends Activity {
         results = new LinearLayout(this);
         results.setOrientation(LinearLayout.VERTICAL);
         body.addView(results);
+        aiBox = new LinearLayout(this);
+        aiBox.setOrientation(LinearLayout.VERTICAL);
+        body.addView(aiBox);
         actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.VERTICAL);
         actions.setVisibility(View.GONE);
@@ -83,12 +92,44 @@ public class ImageDescriberActivity extends Activity {
         Button copy = Ui.bigButton(this, "Copy description", "Copy description", 0xFF1E88E5);
         Button share = Ui.bigButton(this, "Share description", "Share description", 0xFF8E24AA);
         readBtn = Ui.bigButton(this, "Read aloud", "Read aloud", 0xFFF4511E);
+        Button translate = Ui.bigButton(this, "Translate description", "Translate description", 0xFF6A1B9A);
         actions.addView(copy);
         actions.addView(share);
         actions.addView(readBtn);
+        actions.addView(translate);
+        translate.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { translateText(); }
+        });
+        // The same two languages the Text Translator uses, sitting right here and always visible.
+        fromLangBtn = Ui.bigButton(this, "From language", "From language", 0xFF546E7A);
+        toLangBtn = Ui.bigButton(this, "To language", "To language", 0xFF546E7A);
+        Button swapLang = Ui.bigButton(this, "Swap languages", "Swap languages", 0xFF6A1B9A);
+        actions.addView(fromLangBtn);
+        actions.addView(toLangBtn);
+        actions.addView(swapLang);
+        fromLangBtn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                LangPick.pick(ImageDescriberActivity.this, true, new Runnable() {
+                    @Override public void run() { refreshLangButtons(); }
+                });
+            }
+        });
+        toLangBtn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                LangPick.pick(ImageDescriberActivity.this, false, new Runnable() {
+                    @Override public void run() { refreshLangButtons(); }
+                });
+            }
+        });
+        swapLang.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                LangStore.swapTarget(ImageDescriberActivity.this);
+                refreshLangButtons();
+            }
+        });
+        refreshLangButtons();
 
-        recognizer = TextRecognition.getClient(new DevanagariTextRecognizerOptions.Builder().build());
-        labeler = ImageLabeling.getClient(new ImageLabelerOptions.Builder().setConfidenceThreshold(0.6f).build());
+        recognizer = new OcrReader();
         tts = AppSettings.newTts(this, new TextToSpeech.OnInitListener() {
             @Override
             public void onInit(int st) { ttsReady = st == TextToSpeech.SUCCESS; }
@@ -233,132 +274,227 @@ public class ImageDescriberActivity extends Activity {
         return bmp;
     }
 
-    private static String colorName(int rgb) {
-        int r = (rgb >> 16) & 255, g = (rgb >> 8) & 255, b = rgb & 255;
-        float[] hsv = new float[3];
-        android.graphics.Color.RGBToHSV(r, g, b, hsv);
-        if (hsv[2] < 0.18f) return "black";
-        if (hsv[1] < 0.15f) return hsv[2] > 0.85f ? "white" : (hsv[2] > 0.5f ? "light gray" : "dark gray");
-        float h = hsv[0];
-        String c;
-        if (h < 15 || h >= 345) c = "red";
-        else if (h < 40) c = hsv[2] < 0.6f ? "brown" : "orange";
-        else if (h < 70) c = "yellow";
-        else if (h < 160) c = "green";
-        else if (h < 200) c = "cyan";
-        else if (h < 260) c = "blue";
-        else if (h < 300) c = "purple";
-        else c = "pink";
-        if (hsv[2] < 0.4f) c = "dark " + c;
-        else if (hsv[1] < 0.4f && hsv[2] > 0.7f) c = "light " + c;
-        return c;
-    }
+    private byte[] jpegBytes;
+    private String qrText;
 
-    private String colors(Bitmap bmp) {
-        Bitmap s = Bitmap.createScaledBitmap(bmp, 24, 24, true);
-        java.util.Map<String, Integer> count = new java.util.HashMap<String, Integer>();
-        for (int x = 0; x < 24; x++) {
-            for (int y = 0; y < 24; y++) {
-                String n = colorName(s.getPixel(x, y));
-                Integer c = count.get(n);
-                count.put(n, c == null ? 1 : c + 1);
-            }
-        }
-        String first = null, second = null;
-        int f = 0, sc = 0;
-        for (java.util.Map.Entry<String, Integer> e : count.entrySet()) {
-            if (e.getValue() > f) { second = first; sc = f; first = e.getKey(); f = e.getValue(); }
-            else if (e.getValue() > sc) { second = e.getKey(); sc = e.getValue(); }
-        }
-        s.recycle();
-        if (first == null) return "";
-        return second != null && sc > 60 ? "Main colors: " + first + " and " + second + "." : "Main color: " + first + ".";
-    }
-
+    /** Loads the picture, reads any QR code on the phone, then asks the AI for the description. */
     private void describe(final Uri uri) {
         stopSpeaking();
         final int my = ++token;
         results.removeAllViews();
+        aiBox.removeAllViews();
         actions.setVisibility(View.GONE);
-        status.setText("Looking at the image ...");
+        fullText = "";
+        aiText = "";
+        qrText = null;
+        jpegBytes = null;
+        status.setText("Looking at the picture ...");
         new Thread(new Runnable() {
             @Override
             public void run() {
                 try {
                     final Bitmap bmp = load(uri);
-                    final String orient = bmp.getWidth() > bmp.getHeight() * 1.1 ? "wide (landscape)"
-                            : (bmp.getHeight() > bmp.getWidth() * 1.1 ? "tall (portrait)" : "square");
-                    final String col = colors(bmp);
                     final String qr = QrReader.describe(bmp);
-                    jpegBytes = null;
-                    try {
-                        Bitmap up = bmp;
-                        int mx = Math.max(bmp.getWidth(), bmp.getHeight());
-                        if (mx > 1600) {
-                            float f = 1600f / mx;
-                            up = Bitmap.createScaledBitmap(bmp, Math.round(bmp.getWidth() * f), Math.round(bmp.getHeight() * f), true);
-                        }
-                        java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
-                        up.compress(Bitmap.CompressFormat.JPEG, 85, bo);
-                        jpegBytes = bo.toByteArray();
-                    } catch (Throwable ignored) {
-                    }
+                    final byte[] jpeg = smallJpeg(bmp);
                     runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
                             if (my != token || isDestroyed()) return;
                             preview.setImageBitmap(bmp);
                             preview.setVisibility(View.VISIBLE);
+                            shown = bmp;
                             qrText = qr;
-                            analyze(bmp, my, orient, col);
+                            jpegBytes = jpeg;
+                            aiDescribe();
                         }
                     });
                 } catch (Exception e) {
                     runOnUiThread(new Runnable() {
                         @Override
-                        public void run() { status.setText("Sorry, this image could not be opened."); }
+                        public void run() { status.setText("Sorry, this picture could not be opened."); }
                     });
                 }
             }
         }).start();
     }
 
-    private byte[] jpegBytes;
-    private String baseText = "";
-    private String qrText;
-    private String labelsText;
-    private String textFound;
-    private int pending;
-    private boolean labelFailed, textFailed;
-
-    private void analyze(final Bitmap bmp, final int my, final String orient, final String col) {
-        labelsText = null;
-        textFound = null;
-        labelFailed = textFailed = false;
-        pending = 2;
-        InputImage image = InputImage.fromBitmap(bmp, 0);
-        labeler.process(image).addOnSuccessListener(new OnSuccessListener<List<ImageLabel>>() {
+    /** The AI description is the answer. Everything else on this screen is a button under it. */
+    private void aiDescribe() {
+        if (aiBusy || shown == null) return;
+        aiBusy = true;
+        final int my = token;
+        aiBox.removeAllViews();
+        results.removeAllViews();
+        status.setText("Sending the picture to the AI service ...");
+        final TextView think = Ui.text(this, "Sending the picture and thinking ...", 18, true);
+        think.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        results.addView(think);
+        final byte[] jpeg = jpegBytes != null ? jpegBytes : smallJpeg(shown);
+        new Thread(new Runnable() {
             @Override
-            public void onSuccess(List<ImageLabel> labels) {
-                StringBuilder sb = new StringBuilder();
-                for (int i = 0; i < labels.size() && i < 8; i++) {
-                    if (i > 0) sb.append(", ");
-                    sb.append(labels.get(i).getText()).append(" ").append(Math.round(labels.get(i).getConfidence() * 100)).append(" percent");
-                }
-                labelsText = sb.toString();
-                done(my, bmp, orient, col);
+            public void run() {
+                final AiVision.Reply r = AiVision.describe(ImageDescriberActivity.this, jpeg);
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (my != token || isDestroyed()) return;
+                        aiBusy = false;
+                        if (r.text == null) {
+                            results.removeAllViews();
+                            String reason = r.reason == null || r.reason.isEmpty() ? "The AI service did not answer." : r.reason;
+                            TextView t = Ui.text(ImageDescriberActivity.this, "No description. " + reason, 18, true);
+                            t.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+                            results.addView(t);
+                            t.announceForAccessibility("No description. " + reason);
+                            status.setText("The AI description did not come back.");
+                            showPictureTools();
+                            addRetry(r.retryAfter);
+                            return;
+                        }
+                        aiText = r.text;
+                        results.removeAllViews();
+                        TextView t = Ui.text(ImageDescriberActivity.this, r.text, 20, true);
+                        // No live region: the description must not read itself out. Read aloud does that.
+                        t.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_NONE);
+                        results.addView(t);
+                        fullText = r.text;
+                        actions.setVisibility(View.VISIBLE);
+                        status.setText("Description ready.");
+                        if (r.left >= 0) {
+                            results.addView(Ui.text(ImageDescriberActivity.this, "About " + r.left + " AI picture descriptions left today.", 16, true));
+                        }
+                        showPictureTools();
+                        // It does not read itself out. Read aloud is there, and only a press starts it.
+                        status.setText("Description ready. Press Read aloud to hear it.");
+                    }
+                });
             }
-        }).addOnFailureListener(new OnFailureListener() {
-            @Override
-            public void onFailure(Exception e) { labelFailed = true; done(my, bmp, orient, col); }
+        }).start();
+    }
+
+    private void addRetry(int retryAfter) {
+        final Button retry = Ui.bigButton(this, "Retry", "Retry the description", 0xFF2E7D32);
+        aiBox.addView(retry);
+        retry.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (!retry.isEnabled()) return;
+                aiBox.removeView(retry);
+                aiDescribe();
+            }
         });
-        recognizer.process(image).addOnSuccessListener(new OnSuccessListener<Text>() {
-            @Override
-            public void onSuccess(Text t) { textFound = cleanText(t); done(my, bmp, orient, col); }
-        }).addOnFailureListener(new OnFailureListener() {
-            @Override
-            public void onFailure(Exception e) { textFailed = true; done(my, bmp, orient, col); }
+        if (retryAfter > 0) {
+            // The relay says how long to wait, and retrying sooner only fails again.
+            final int wait = Math.min(retryAfter, 300);
+            retry.setEnabled(false);
+            retry.setText("Retry in " + wait + " seconds");
+            retry.setContentDescription("Retry in " + wait + " seconds");
+            retry.postDelayed(new Runnable() {
+                @Override public void run() {
+                    if (isDestroyed()) return;
+                    retry.setEnabled(true);
+                    retry.setText("Retry");
+                    retry.setContentDescription("Retry the description");
+                    retry.announceForAccessibility("Retry is ready");
+                }
+            }, wait * 1000L);
+        }
+    }
+
+    /** The two things a person can act on, both worked out on the phone with nothing sent. */
+    private void showPictureTools() {
+        aiBox.removeAllViews();
+        if (shown == null) return;
+        Button text = Ui.bigButton(this, "Read text in picture, on this phone", "Read text in picture, on this phone", 0xFF455A64);
+        aiBox.addView(text);
+        text.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { readText(); }
         });
+        if (qrText != null && !qrText.trim().isEmpty()) {
+            Button qr = Ui.bigButton(this, "Read QR code, on this phone", "Read QR code, on this phone", 0xFF00695C);
+            aiBox.addView(qr);
+            qr.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { addAnswer(qrText); }
+            });
+        }
+    }
+
+    private void readText() {
+        if (shown == null) return;
+        final int my = token;
+        final TextView wait = Ui.text(this, "Reading the text in the picture ...", 18, true);
+        wait.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        aiBox.addView(wait);
+        recognizer.readTextAsync(InputImage.fromBitmap(shown, 0), new OcrReader.Callback() {
+            @Override public void onText(Text t) {
+                if (my != token || isDestroyed()) return;
+                aiBox.removeView(wait);
+                if (t == null) { addAnswer("The text in the picture could not be read on this phone."); return; }
+                String found = cleanText(t);
+                if (found.isEmpty()) addAnswer("Text in the picture: nothing was found.");
+                else addAnswer("Text in the picture:\n" + found);
+            }
+        });
+    }
+
+    /** Adds one more answer under the description and speaks it straight away. */
+    private void addAnswer(String text) {
+        TextView t = Ui.text(this, text, 20, true);
+        t.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_NONE);
+        results.addView(t);
+        fullText = fullText.isEmpty() ? text : fullText + "\n\n" + text;
+        actions.setVisibility(View.VISIBLE);
+        status.setText("Added.");
+        speak(text);
+    }
+
+    /** The description in the language chosen in Settings, under Translation. */
+    private void translateText() {
+        final String text = aiText != null && !aiText.isEmpty() ? aiText : fullText;
+        if (text == null || text.trim().isEmpty()) {
+            status.setText("There is no description to translate yet.");
+            return;
+        }
+        final int my = token;
+        status.setText("Translating ...");
+        new Thread(new Runnable() {
+            @Override public void run() {
+                final AiText.Reply r = AiText.translate(ImageDescriberActivity.this, text,
+                        LangStore.source(ImageDescriberActivity.this), LangStore.target(ImageDescriberActivity.this));
+                runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        if (my != token || isDestroyed()) return;
+                        if (r.text == null || r.text.trim().isEmpty()) {
+                            String reason = r.reason == null || r.reason.isEmpty() ? "The translation did not come back." : r.reason;
+                            status.setText("No translation. " + reason);
+                            return;
+                        }
+                        translated = r.text;
+                        addAnswer("Translation:\n" + r.text);
+                    }
+                });
+            }
+        }).start();
+    }
+
+    /** The two language buttons, always showing what is chosen. */
+    private void refreshLangButtons() {
+        if (fromLangBtn == null || toLangBtn == null) return;
+        String f = "From: " + LangStore.name(LangStore.source(this));
+        String t = "To: " + LangStore.name(LangStore.target(this));
+        fromLangBtn.setText(f);
+        fromLangBtn.setContentDescription(f + ". Press to change");
+        toLangBtn.setText(t);
+        toLangBtn.setContentDescription(t + ". Press to change");
+        status.setText("Languages: from " + LangStore.name(LangStore.source(this)) + ", to " + LangStore.name(LangStore.target(this)) + ".");
+    }
+
+    private void speak(String text) {
+        if (!ttsReady || tts == null || text == null || text.trim().isEmpty()) return;
+        tts.setLanguage(Locale.getDefault());
+        tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "desc");
+        speaking = true;
+        readBtn.setText("Stop reading");
+        readBtn.setContentDescription("Stop reading");
     }
 
     /** Keeps only readable lines: Devanagari or Latin, confident, and not just a couple of marks. */
@@ -384,59 +520,36 @@ public class ImageDescriberActivity extends Activity {
         return sb.toString().trim();
     }
 
-    private void done(int my, Bitmap bmp, String orient, String col) {
-        if (--pending > 0 || my != token || isDestroyed()) return;
-        results.removeAllViews();
-        StringBuilder all = new StringBuilder();
-        String size = "Picture: " + orient + ", " + bmp.getWidth() + " by " + bmp.getHeight() + " pixels. " + col;
-        addSection(size);
-        all.append(size).append("\n\n");
-        if (qrText != null) {
-            addSection(qrText);
-            all.append(qrText).append("\n\n");
-        }
-        String lab;
-        if (labelFailed) lab = "Objects: could not be recognized on this phone.";
-        else if (labelsText == null || labelsText.isEmpty()) lab = "Objects: nothing clear was recognized.";
-        else lab = "This looks like: " + labelsText + ".";
-        addSection(lab);
-        all.append(lab).append("\n\n");
-        if (textFailed) {
-            addSection("Text in the picture: could not be read on this phone.");
-            all.append("Text in the picture: could not be read.");
-        } else if (textFound == null || textFound.isEmpty()) {
-            addSection("Text in the picture: No text found.");
-            all.append("Text in the picture: No text found.");
-        } else {
-            addSection("Text in the picture:");
-            all.append("Text in the picture:\n");
-            for (String line : textFound.split("\n")) {
-                if (line.trim().isEmpty()) continue;
-                addSection(line.trim());
-                all.append(line.trim()).append("\n");
+    /**
+     * A smaller copy for sending: about 1024 pixels on the long side, so it goes quickly on mobile
+     * data, but never below 600 pixels on the short side, because a tiny picture makes the model
+     * guess wrong. A picture smaller than that is sent as it is.
+     */
+    private static byte[] smallJpeg(Bitmap bmp) {
+        try {
+            Bitmap up = bmp;
+            int w = bmp.getWidth(), h = bmp.getHeight();
+            int mx = Math.max(w, h), mn = Math.min(w, h);
+            float f = mx > 1024 ? 1024f / mx : 1f;
+            if (mn * f < 600f) f = Math.min(1f, 600f / mn);
+            if (f < 1f) {
+                up = Bitmap.createScaledBitmap(bmp, Math.max(1, Math.round(w * f)), Math.max(1, Math.round(h * f)), true);
             }
+            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+            up.compress(Bitmap.CompressFormat.JPEG, 80, bo);
+            return bo.toByteArray();
+        } catch (Throwable e) {
+            return null;
         }
-        fullText = all.toString().trim();
-        baseText = fullText;
-        actions.setVisibility(View.VISIBLE);
-        status.setText("Done. The description is below.");
-    }
-
-    private void addSection(String t) {
-        TextView v = Ui.text(this, t, 20, true);
-        int pad = Math.round(8 * getResources().getDisplayMetrics().density);
-        v.setPadding(pad, pad, pad, pad);
-        results.addView(v);
     }
 
     private void toggleRead() {
         if (speaking) { stopSpeaking(); return; }
-        if (!ttsReady || fullText.isEmpty()) return;
-        tts.setLanguage(Locale.getDefault());
-        tts.speak(fullText, TextToSpeech.QUEUE_FLUSH, null, "desc");
-        speaking = true;
-        readBtn.setText("Stop reading");
-        readBtn.setContentDescription("Stop reading");
+        if (fullText.isEmpty()) {
+            status.setText("There is no description to read yet.");
+            return;
+        }
+        speak(fullText);
     }
 
     private void stopSpeaking() {
@@ -453,6 +566,6 @@ public class ImageDescriberActivity extends Activity {
         super.onDestroy();
         token++;
         if (tts != null) { tts.stop(); tts.shutdown(); }
-        try { recognizer.close(); labeler.close(); } catch (Exception ignored) {}
+        try { recognizer.close(); } catch (Exception ignored) {}
     }
 }

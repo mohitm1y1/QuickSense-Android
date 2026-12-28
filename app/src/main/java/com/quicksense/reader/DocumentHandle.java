@@ -12,6 +12,10 @@ public abstract class DocumentHandle {
         public String readerHtml;        // formatted text for Reader view (null for PDF)
         public boolean convertedLegacy;
         public boolean needsOcr;
+        /** A slide with its own sound: it plays instead of the page turn sound. */
+        public boolean slideSound;
+        /** Where that sound was copied to, or null. */
+        public java.io.File slideSoundFile;
     }
 
     public abstract int pageCount();

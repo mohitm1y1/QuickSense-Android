@@ -104,6 +104,52 @@ public final class DocMeta {
         return null;
     }
 
+    /** A readable name for a file whose own name is only an id: the document title, else its first line of text (docx, txt, epub), else null. */
+    public static String betterTitle(File f, String type) {
+        String t = metaTitle(f, type);
+        if (t != null) return t;
+        try {
+            String line = null;
+            if ("docx".equals(type)) {
+                String x = zipText(f, "word/document.xml");
+                if (x != null) {
+                    Matcher pm = Pattern.compile("(?s)<w:p[ >].*?</w:p>").matcher(x);
+                    int guard = 0;
+                    while (pm.find() && guard++ < 60) {
+                        StringBuilder sb = new StringBuilder();
+                        Matcher tm = Pattern.compile("(?s)<w:t[^>]*>(.*?)</w:t>").matcher(pm.group());
+                        while (tm.find()) sb.append(tm.group(1));
+                        String c = sb.toString().replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").trim();
+                        if (!c.isEmpty()) { line = c; break; }
+                    }
+                }
+            } else if ("txt".equals(type)) {
+                java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(new java.io.FileInputStream(f), "UTF-8"));
+                try {
+                    String l;
+                    int guard = 0;
+                    while ((l = r.readLine()) != null && guard++ < 40) { l = l.trim(); if (!l.isEmpty()) { line = l; break; } }
+                } finally { r.close(); }
+            }
+            if (line != null) {
+                line = line.replaceAll("\\s+", " ").trim();
+                if (line.length() > 70) line = line.substring(0, 70).trim();
+                line = line.replaceAll("[\\\\/:*?\"<>|]", " ").trim();
+                if (!line.isEmpty()) return line;
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    /** Keeps the app's file name unless it is only an id; then uses the document's own title and the real extension. */
+    public static String realName(String name, File copy, String type) {
+        String base = stripExt(name, type);
+        if (!junk(base)) return name;
+        String t = betterTitle(copy, type);
+        return t != null ? t + "." + type : name;
+    }
+
     private static String zipText(File f, String entry) throws Exception {
         ZipFile z = new ZipFile(f);
         try {

@@ -14,6 +14,13 @@ import java.util.List;
 
 /** Notepad, second screen: the notes in one category. */
 public class NotesActivity extends Activity {
+    /** Why a save was refused, in words that say what to do about it. */
+    private String saveFailed() {
+        return NotepadStore.isDamaged(this)
+                ? "Your notes could not be loaded, so nothing was saved. Open Notepad and restore the last backup first."
+                : "Could not save. Nothing was changed on the phone. Try again.";
+    }
+
     private String catId;
     private LinearLayout listBox;
     private TextView status;
@@ -147,7 +154,7 @@ public class NotesActivity extends Activity {
                         NotepadStore.Category c = NotepadStore.find(cats, catId);
                         NotepadStore.Note x = NotepadStore.findNote(c, n.id);
                         if (x != null) c.notes.remove(x);
-                        status.setText(NotepadStore.save(NotesActivity.this, cats) ? "Deleted " + t0(n) + "." : "Could not save.");
+                        status.setText(NotepadStore.save(NotesActivity.this, cats) ? "Deleted " + t0(n) + "." : saveFailed());
                         render();
                     }
                 }).setNegativeButton("Cancel", null).show();

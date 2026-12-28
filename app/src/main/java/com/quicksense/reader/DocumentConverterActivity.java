@@ -151,7 +151,20 @@ public class DocumentConverterActivity extends Activity {
         List<DocConverter.Block> out = new ArrayList<DocConverter.Block>();
         if (!"pdf".equals(type)) {
             List<String> blocks;
-            if ("docx".equals(type)) blocks = DocParsers.docxBlocks(file);
+            if ("pptx".equals(type)) {
+                // A deck converts by its slides' text, one heading and paragraph per slide.
+                PptxDoc deck = new PptxDoc(DocumentConverterActivity.this, file);
+                blocks = new java.util.ArrayList<String>();
+                try {
+                    for (int i = 0; i < deck.pageCount(); i++) {
+                        DocumentHandle.PageContent pc = deck.load(i);
+                        if (pc.items != null) blocks.addAll(pc.items);
+                    }
+                } finally {
+                    deck.close();
+                }
+            }
+            else if ("docx".equals(type)) blocks = DocParsers.docxBlocks(file);
             else if ("epub".equals(type)) blocks = DocParsers.epubBlocks(file);
             else blocks = DocParsers.txtBlocks(readAll(file));
             for (String h : blocks) {
@@ -165,7 +178,7 @@ public class DocumentConverterActivity extends Activity {
             return out;
         }
         PdfDoc doc = new PdfDoc(file);
-        TextRecognizer ocr = null;
+        OcrReader ocr = null;
         int ocrDone = 0, ocrFail = 0;
         try {
             int n = doc.pageCount();
@@ -176,14 +189,18 @@ public class DocumentConverterActivity extends Activity {
                 if (pc.needsOcr || text.trim().isEmpty()) {
                     post("Page " + (i + 1) + " of " + n + " is scanned. Recognizing text ...");
                     try {
-                        if (ocr == null) ocr = TextRecognition.getClient(new DevanagariTextRecognizerOptions.Builder().build());
-                        Bitmap bmp = doc.renderForOcr(i);
-                        try {
-                            Text t = Tasks.await(ocr.process(InputImage.fromBitmap(bmp, 0)));
-                            text = t.getText();
-                            ocrDone++;
-                        } finally {
-                            bmp.recycle();
+                        if (ocr == null) ocr = new OcrReader();
+                        Bitmap bmp = doc.renderAny(i, 2200, true);
+                        if (bmp == null) {
+                            ocrFail++;
+                        } else {
+                            try {
+                                Text t = ocr.readText(bmp);
+                                text = t == null ? "" : t.getText();
+                                ocrDone++;
+                            } finally {
+                                bmp.recycle();
+                            }
                         }
                     } catch (Throwable e) {
                         ocrFail++;

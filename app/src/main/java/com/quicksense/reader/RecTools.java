@@ -22,7 +22,8 @@ final class RecTools {
 
     // Defaults chosen in the recorder Settings: "ask" means ask every time.
     static String defFormat(Context c) { return prefs(c).getString("d_fmt", "ask"); }
-    static String defMode(Context c) { return prefs(c).getString("d_mode", "ask"); }
+    static String defMode(Context c) { String m = prefs(c).getString("d_mode", "ask"); return m.equals("dual") ? "mic" : m; }
+    static boolean sysSound(Context c) { return prefs(c).getBoolean("sys_sound", false); }
     static String defChannels(Context c) { return prefs(c).getString("d_ch", "ask"); }
     static String defQuality(Context c) { return prefs(c).getString("d_rate", "ask"); }
 
@@ -50,7 +51,7 @@ final class RecTools {
     }
 
     static String modeName(String m) {
-        if (m.equals("dual")) return "Dual audio";
+        if (m.equals("dual")) return "Microphone with system sound";
         if (m.equals("internal")) return "Internal audio only";
         if (m.equals("stereo")) return "Dual microphone stereo";
         return "Microphone";

@@ -19,6 +19,13 @@ public class CategoryActivity extends android.app.Activity {
             Button bt = Ui.bigButton(this, n, n, MainActivity.colorFor(n));
             body.addView(bt);
             final Class<?> t = MainActivity.targetFor(n);
+            if (t == null) {
+                // Say it in plain words and leave the rest of the list working, instead of dying.
+                bt.setEnabled(false);
+                bt.setContentDescription(n + ". This feature has no screen in this build.");
+                body.addView(Ui.text(CategoryActivity.this, n + " cannot open in this build. The other entries still work.", 18, true));
+                continue;
+            }
             bt.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View x) {

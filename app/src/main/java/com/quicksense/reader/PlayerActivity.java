@@ -56,6 +56,15 @@ public class PlayerActivity extends Activity implements SurfaceHolder.Callback {
     private float speed;
     private boolean shuffle;
     private int repeat; // 0 off, 1 one, 2 all
+
+    // What the player is actually doing, so it never says Playing when it is not.
+    private static final int IDLE = 0, LOADING = 1, READY = 2, PLAYING = 3, PAUSED = 4, COMPLETED = 5, ERROR = 6;
+    private int state = IDLE;
+    /** Tracks already played, most recent last, so Previous goes back through what was heard. */
+    private final List<Integer> history = new ArrayList<Integer>();
+    /** A shuffled order, played once through, so Shuffle cannot loop for ever. */
+    private final List<Integer> order = new ArrayList<Integer>();
+    private int orderPos = -1;
     private AudioManager am;
     private AudioFocusRequest focus;
     private Uri deleting;
@@ -201,6 +210,9 @@ public class PlayerActivity extends Activity implements SurfaceHolder.Callback {
             public void onClick(View v) {
                 shuffle = !shuffle;
                 prefs.edit().putBoolean("shuffle", shuffle).apply();
+                order.clear();
+                orderPos = -1;
+                if (shuffle) newOrder();
                 refreshLabels();
                 status.setText(shuffleBtn.getContentDescription());
             }
@@ -272,6 +284,7 @@ public class PlayerActivity extends Activity implements SurfaceHolder.Callback {
         index = i;
         titleView.setText(names.get(i) + ", " + (i + 1) + " of " + uris.size());
         prepared = false;
+        state = LOADING;
         mp = new MediaPlayer();
         try {
             mp.setAudioAttributes(new AudioAttributes.Builder().setContentType(video ? AudioAttributes.CONTENT_TYPE_MOVIE : AudioAttributes.CONTENT_TYPE_MUSIC).setUsage(AudioAttributes.USAGE_MEDIA).build());
@@ -281,11 +294,23 @@ public class PlayerActivity extends Activity implements SurfaceHolder.Callback {
                 @Override
                 public void onPrepared(MediaPlayer m) {
                     prepared = true;
+                    state = READY;
                     seek.setMax(Math.max(1, m.getDuration() / 1000));
                     timeView.setText("0:00 of " + fmt(m.getDuration()));
-                    if (wantPlay && requestFocus()) startPlay();
-                    else setPlayLabel(false);
-                    status.setText("Playing " + names.get(index) + ", " + fmt(m.getDuration()) + " long.");
+                    if (!wantPlay) { setPlayLabel(false); return; }
+                    if (!requestFocus()) {
+                        // Another app has the audio: say exactly that, and stay ready to try again.
+                        setPlayLabel(false);
+                        state = READY;
+                        status.setText("Playback could not start because another application is using audio. Please try again.");
+                        status.announceForAccessibility("Playback could not start because another application is using audio.");
+                        return;
+                    }
+                    if (startPlay()) {
+                        status.setText("Playing " + names.get(index) + ", " + fmt(m.getDuration()) + " long.");
+                    } else {
+                        status.setText("This file could not be started. Press Play to try again.");
+                    }
                 }
             });
             mp.setOnCompletionListener(new MediaPlayer.OnCompletionListener() {
@@ -294,8 +319,12 @@ public class PlayerActivity extends Activity implements SurfaceHolder.Callback {
             mp.setOnErrorListener(new MediaPlayer.OnErrorListener() {
                 @Override
                 public boolean onError(MediaPlayer m, int what, int extra) {
-                    status.setText("This file cannot be played on this phone.");
                     prepared = false;
+                    state = ERROR;
+                    setPlayLabel(false);
+                    String msg = "This file cannot be played on this phone. Press Play to try again, or Next for the next file.";
+                    status.setText(msg);
+                    status.announceForAccessibility(msg);
                     return true;
                 }
             });
@@ -328,18 +357,30 @@ public class PlayerActivity extends Activity implements SurfaceHolder.Callback {
         } catch (Exception ignored) {}
     }
 
-    private void startPlay() {
-        if (mp == null || !prepared) return;
-        mp.start();
+    private boolean startPlay() {
+        if (mp == null || !prepared) return false;
+        try {
+            mp.start();
+        } catch (Exception e) {
+            state = ERROR;
+            setPlayLabel(false);
+            return false;
+        }
         applySpeed();
         wantPlay = true;
+        state = PLAYING;
         setPlayLabel(true);
+        // Sound only: a video is watched, so it stops when he leaves. Sound carries on with the screen off.
+        if (!video && AppSettings.keepPlaying(this)) PlaybackKeepAlive.start(this, names.isEmpty() ? "" : names.get(index));
+        return true;
     }
 
     private void pausePlay() {
         if (mp != null && prepared && mp.isPlaying()) mp.pause();
         wantPlay = false;
+        state = PAUSED;
         setPlayLabel(false);
+        PlaybackKeepAlive.stop(this);
     }
 
     private void setPlayLabel(boolean playing) {
@@ -348,36 +389,91 @@ public class PlayerActivity extends Activity implements SurfaceHolder.Callback {
     }
 
     private void togglePlay() {
-        if (mp == null || !prepared) { status.setText("Still loading."); return; }
-        if (mp.isPlaying()) { pausePlay(); status.setText("Paused at " + timeText()); }
-        else { if (requestFocus()) startPlay(); status.setText("Playing."); }
+        if (state == ERROR) {
+            // Recovery: try the same file again from the start rather than leaving him stuck.
+            status.setText("Trying this file again.");
+            status.announceForAccessibility("Trying this file again.");
+            wantPlay = true;
+            load(index);
+            return;
+        }
+        if (mp == null || !prepared) { status.setText(state == LOADING ? "Still loading." : "There is nothing loaded to play."); return; }
+        if (mp.isPlaying()) {
+            pausePlay();
+            status.setText("Paused at " + timeText());
+            return;
+        }
+        if (!requestFocus()) {
+            String msg = "Playback could not start because another application is using audio. Please try again.";
+            status.setText(msg);
+            status.announceForAccessibility(msg);
+            return;
+        }
+        if (startPlay()) status.setText("Playing " + names.get(index) + ".");
+        else status.setText("This file could not be started. Press Play to try again.");
     }
 
     private void completed() {
         if (repeat == 1) { mp.seekTo(0); startPlay(); return; }
+        state = COMPLETED;
         next(false);
+    }
+
+    /** A fresh shuffled order: every track once, the current one first so it does not jump. */
+    private void newOrder() {
+        order.clear();
+        for (int i = 0; i < uris.size(); i++) order.add(i);
+        java.util.Collections.shuffle(order, rnd);
+        int at = order.indexOf(index);
+        if (at > 0) { order.remove(at); order.add(0, index); }
+        orderPos = 0;
     }
 
     private void next(boolean user) {
         if (uris.size() == 1) {
-            if (repeat == 2 || user) { wantPlay = true; load(0); } else { setPlayLabel(false); status.setText("Finished."); }
+            if (repeat == 2 || user) { wantPlay = true; load(0); } else { setPlayLabel(false); state = COMPLETED; status.setText("Finished."); }
             return;
         }
         int n;
-        if (shuffle) { do { n = rnd.nextInt(uris.size()); } while (n == index); }
-        else {
+        if (shuffle) {
+            if (order.size() != uris.size() || orderPos < 0) newOrder();
+            orderPos++;
+            if (orderPos >= order.size()) {
+                // Every track has been played once. Repeat All starts a new order; otherwise it ends.
+                if (repeat == 2) newOrder();
+                else {
+                    setPlayLabel(false);
+                    state = COMPLETED;
+                    status.setText("End of the list. Every track has been played once.");
+                    status.announceForAccessibility("End of the list.");
+                    return;
+                }
+            }
+            n = order.get(orderPos);
+        } else {
             n = index + 1;
             if (n >= uris.size()) {
                 if (repeat == 2 || user) n = 0;
-                else { setPlayLabel(false); status.setText("End of the list."); return; }
+                else { setPlayLabel(false); state = COMPLETED; status.setText("End of the list."); return; }
             }
         }
+        history.add(index);
         wantPlay = true;
         load(n);
     }
 
     private void previous() {
         try { if (mp != null && prepared && mp.getCurrentPosition() > 3000) { mp.seekTo(0); status.setText("Back to the start."); return; } } catch (Exception ignored) {}
+        if (!history.isEmpty()) {
+            // Back through what was actually played, which is what Previous means in Shuffle.
+            int n = history.remove(history.size() - 1);
+            if (n >= 0 && n < uris.size()) {
+                if (shuffle && order.size() == uris.size()) orderPos = order.indexOf(n);
+                wantPlay = true;
+                load(n);
+                return;
+            }
+        }
         int n = index - 1;
         if (n < 0) n = uris.size() - 1;
         wantPlay = true;
@@ -481,8 +577,10 @@ public class PlayerActivity extends Activity implements SurfaceHolder.Callback {
 
     @Override
     protected void onPause() {
-        if (mp != null && prepared && mp.isPlaying() && !video) { /* audio keeps its place; pause for safety */ }
-        pausePlay();
+        // The screen going off pauses the screen, not the sound. Sound keeps playing unless he has
+        // turned that off in Settings, and a video still stops because it is being watched.
+        boolean keep = !video && AppSettings.keepPlaying(this) && mp != null && prepared && mp.isPlaying();
+        if (!keep) pausePlay();
         super.onPause();
     }
 
@@ -495,6 +593,7 @@ public class PlayerActivity extends Activity implements SurfaceHolder.Callback {
     @Override
     protected void onDestroy() {
         h.removeCallbacksAndMessages(null);
+        PlaybackKeepAlive.stop(this);
         releasePlayer();
         if (Build.VERSION.SDK_INT >= 26 && focus != null) am.abandonAudioFocusRequest(focus);
         super.onDestroy();

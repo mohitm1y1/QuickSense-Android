@@ -116,7 +116,7 @@ public class RecordSetupActivity extends Activity {
     private void pickMode() {
         final ArrayList<String> ids = new ArrayList<String>(), names = new ArrayList<String>();
         ids.add("mic"); names.add("Microphone");
-        if (Build.VERSION.SDK_INT >= 29) { ids.add("dual"); names.add("Dual audio, microphone and phone sound, Android 10 and newer"); ids.add("internal"); names.add("Internal audio only, Android 10 and newer"); }
+        if (Build.VERSION.SDK_INT >= 29) { ids.add("internal"); names.add("Internal audio only, Android 10 and newer"); }
         if (dualMicSupported()) { ids.add("stereo"); names.add("Dual microphone stereo"); }
         choose("Mode", names.toArray(new String[0]), new java.util.function.IntConsumer() {
             @Override public void accept(int w) { mode = ids.get(w); }
@@ -135,6 +135,7 @@ public class RecordSetupActivity extends Activity {
         if (rate == 0) { status.setText("Choose the quality first."); bQual.requestFocus(); return; }
         if (mode == null) { status.setText("Choose the mode first."); bMode.requestFocus(); return; }
         if (ch == 0 && !"stereo".equals(mode)) { status.setText("Choose the channel first."); bCh.requestFocus(); return; }
+        if ("mic".equals(mode) && RecTools.sysSound(this) && Build.VERSION.SDK_INT >= 29) mode = "dual";
         String n = RecTools.safeName(title.getText().toString());
         if (n.isEmpty()) n = "Recording";
         Intent i = new Intent(this, RecordScreenActivity.class);
