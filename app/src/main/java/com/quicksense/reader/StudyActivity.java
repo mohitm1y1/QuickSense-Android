@@ -230,8 +230,13 @@ public class StudyActivity extends Activity {
                 })
                 .setNegativeButton("Delete", new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface d, int w) {
+                        StudyStore.Revision was = r;
                         data.lists.remove(r);
-                        StudyStore.save(StudyActivity.this, data);
+                        if (!StudyStore.save(StudyActivity.this, data)) {
+                            data.lists.add(was);
+                            say("The list could not be deleted.");
+                            return;
+                        }
                         load();
                         say("List deleted. The items are still in study mode.");
                     }
@@ -305,6 +310,7 @@ public class StudyActivity extends Activity {
                         r.at = System.currentTimeMillis();
                         data.lists.add(r);
                         boolean ok = StudyStore.save(StudyActivity.this, data);
+                        if (!ok) data.lists.remove(r);
                         load();
                         say(ok ? "List made. Add items to it from their More options." : "Could not save the list.");
                     }
@@ -324,7 +330,11 @@ public class StudyActivity extends Activity {
                         StudyStore.Revision r = data.lists.get(which);
                         if (r.ids.contains(it.id)) { say("It is already in " + r.name + "."); return; }
                         r.ids.add(it.id);
-                        StudyStore.save(StudyActivity.this, data);
+                        if (!StudyStore.save(StudyActivity.this, data)) {
+                            r.ids.remove(it.id);   // keep the screen and the file in step
+                            say("It could not be added. The list was not changed.");
+                            return;
+                        }
                         say("Added to " + r.name + ".");
                     }
                 })
@@ -344,7 +354,11 @@ public class StudyActivity extends Activity {
                         r.at = System.currentTimeMillis();
                         r.ids.add(it.id);
                         data.lists.add(r);
-                        StudyStore.save(StudyActivity.this, data);
+                        if (!StudyStore.save(StudyActivity.this, data)) {
+                            data.lists.remove(r);
+                            say("The list could not be saved.");
+                            return;
+                        }
                         load();
                         say("List " + n + " made with this item in it.");
                     }

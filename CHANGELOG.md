@@ -3,7 +3,7 @@
 Every version, newest first. The version code in brackets is the build number Android uses to tell
 one install from the next.
 
-## 2.5.5 (57)
+## 2.5.5 (58)
 
 This release is about trusting the app with your work: your information is protected when it is
 backed up and restored, and the everyday reading is easier to move around in.
@@ -51,6 +51,17 @@ backed up and restored, and the everyday reading is easier to move around in.
 - **Revision lists.** Gather any items into a named list and have the whole list read out.
 - **Export.** Everything you saved can be sent as text, to keep, print or share.
 - Study notes travel in a backup when Study notes and highlights is ticked.
+
+### Fixed after the second review
+- **Moving something to the recycle bin is reversible.** If the bin cannot record an item, the item stays where it was and the app says so, instead of disappearing from the library or the notes.
+- **Removing a book from inside the reader** now goes to the bin like the Library screen, instead of being deleted.
+- **Putting a book back never overwrites another book.** If a book with the same identity is already there, the restore is refused and nothing is changed.
+- **An unreadable bin index is kept**, not written over, and Empty reports only what it really deleted.
+- **Restoring a backup that came from an empty phone** now clears the notes and links that were added since, instead of leaving them behind.
+- **Restoring the previous state** never puts an older saved-password file over the current one when merging, and the copy is fully checked before it replaces the last good one.
+- **Revision lists** report a failed save instead of claiming success, and keep the newest list name through merges.
+- **Hindi words** are picked up whole by the reading cursor, and sentence navigation no longer stops inside a decimal number.
+- **Emoji are never split in half** when long text is divided for reading or for audio, and short sentences count in the document statistics.
 
 ### Everyday
 - **Recycle Bin.** A deleted note, book, saved link, checklist or recording now goes to the bin

@@ -279,16 +279,27 @@ public class LibraryActivity extends Activity {
                 .setPositiveButton("Remove", new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface dlg, int w) {
+                        String binId = null;
+                        java.io.File f = null;
                         try {
                             // The bin keeps the book file, so nothing is lost by a wrong press.
-                            java.io.File f = Library.detach(LibraryActivity.this, bk);
+                            f = Library.detach(LibraryActivity.this, bk);
                             String payload = new org.json.JSONObject().put("id", bk.id).put("title", bk.title)
                                     .put("ext", bk.ext).put("key", bk.key).put("added", bk.added)
                                     .put("opened", bk.opened).toString();
-                            RecycleStore.put(LibraryActivity.this, RecycleStore.BOOK, bk.title, bk.ext, payload, f);
-                        } catch (Exception ignored) { }
+                            binId = RecycleStore.put(LibraryActivity.this, RecycleStore.BOOK, bk.title, bk.ext, payload, f);
+                            if (binId == null) {
+                                // Nothing was recorded, so the book goes straight back into the library.
+                                Library.putBack(LibraryActivity.this, bk.id, bk.title, bk.ext, bk.key,
+                                        bk.added, bk.opened, f);
+                            }
+                        } catch (Exception e) {
+                            binId = null;
+                        }
                         refresh();
-                        status.setText(bk.title + " moved to the recycle bin.");
+                        status.setText(binId == null
+                                ? bk.title + " could not be moved to the recycle bin, so it is still in your library."
+                                : bk.title + " moved to the recycle bin.");
                     }
                 })
                 .setNegativeButton("Cancel", null)

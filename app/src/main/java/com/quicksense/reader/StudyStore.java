@@ -234,7 +234,7 @@ final class StudyStore {
                     out.lists.add(r);
                 } else {
                     for (String id : r.ids) if (!here.ids.contains(id)) here.ids.add(id);
-                    if (r.at > here.at) here.name = r.name;
+                    if (r.at > here.at) { here.name = r.name; here.at = r.at; }
                 }
             }
             return toJson(out);

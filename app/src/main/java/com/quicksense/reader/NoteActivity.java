@@ -289,13 +289,22 @@ public class NoteActivity extends Activity {
                         NotepadStore.Category c = NotepadStore.find(cats, catId);
                         NotepadStore.Note x = NotepadStore.findNote(c, noteId);
                         if (x != null) {
+                            String binId = null;
                             try {
                                 String payload = new org.json.JSONObject()
                                         .put("catId", c.id).put("catName", c.name)
                                         .put("note", new org.json.JSONObject().put("id", x.id).put("title", x.title)
                                                 .put("body", x.body).put("time", x.time)).toString();
-                                RecycleStore.put(NoteActivity.this, RecycleStore.NOTE, x.title, c.name, payload, null);
-                            } catch (Throwable ignored) { }
+                                binId = RecycleStore.put(NoteActivity.this, RecycleStore.NOTE, x.title, c.name, payload, null);
+                            } catch (Throwable ignored) {
+                                binId = null;
+                            }
+                            if (binId == null) {
+                                String msg = "The note could not be moved to the recycle bin, so it was not deleted.";
+                                status.setText(msg);
+                                status.announceForAccessibility(msg);
+                                return;
+                            }
                             c.notes.remove(x);
                         }
                         if (!NotepadStore.save(NoteActivity.this, cats)) {

@@ -205,10 +205,17 @@ public class LinkSaverActivity extends Activity {
                 .setPositiveButton("Delete", new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface dlg, int w) {
+                        String binId = null;
                         try {
                             String payload = new org.json.JSONObject().put("t", l[0]).put("u", l[1]).toString();
-                            RecycleStore.put(LinkSaverActivity.this, RecycleStore.LINK, l[0], l[1], payload, null);
-                        } catch (Throwable ignored) { }
+                            binId = RecycleStore.put(LinkSaverActivity.this, RecycleStore.LINK, l[0], l[1], payload, null);
+                        } catch (Throwable ignored) {
+                            binId = null;
+                        }
+                        if (binId == null) {
+                            status.setText("The link could not be moved to the recycle bin, so it was not deleted.");
+                            return;
+                        }
                         links.remove(l);
                         persist();
                         render();

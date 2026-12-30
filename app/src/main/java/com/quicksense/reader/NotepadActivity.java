@@ -205,15 +205,26 @@ public class NotepadActivity extends Activity {
                         List<NotepadStore.Category> cats = NotepadStore.load(NotepadActivity.this);
                         NotepadStore.Category x = NotepadStore.find(cats, c.id);
                         if (x != null) {
-                            // Every note in the category goes to the bin first, so the notes survive it.
+                            // Every note goes to the bin first, and the category only goes if every
+                            // note reached it. One failure stops the whole delete.
+                            boolean all = true;
                             for (NotepadStore.Note n : x.notes) {
+                                String binId = null;
                                 try {
                                     String payload = new org.json.JSONObject()
                                             .put("catId", x.id).put("catName", x.name)
                                             .put("note", new org.json.JSONObject().put("id", n.id).put("title", n.title)
                                                     .put("body", n.body).put("time", n.time)).toString();
-                                    RecycleStore.put(NotepadActivity.this, RecycleStore.NOTE, n.title, x.name, payload, null);
-                                } catch (Throwable ignored) { }
+                                    binId = RecycleStore.put(NotepadActivity.this, RecycleStore.NOTE, n.title, x.name, payload, null);
+                                } catch (Throwable ignored) {
+                                    binId = null;
+                                }
+                                if (binId == null) { all = false; break; }
+                            }
+                            if (!all) {
+                                status.setText("The notes could not be moved to the recycle bin, so nothing was deleted.");
+                                render();
+                                return;
                             }
                             cats.remove(x);
                         }

@@ -113,7 +113,7 @@ Bug reports are the most useful thing you can send. Say what you did, what you e
 
 ## Release history
 
-- **2.5.5** (versionCode 57): reliability fixes to backup, restore and the password saver, a faster page turn, reading navigation, study mode, the recycle bin, storage, the first stage of a Hindi interface, and the diagnostic report. See `CHANGELOG.md`.
+- **2.5.5** (versionCode 58; build 57 was replaced): reliability fixes to backup, restore, the password saver and the recycle bin, a faster page turn, reading navigation, study mode, storage, the first stage of a Hindi interface, and the diagnostic report. See `CHANGELOG.md`.
 - **2.5.4** (versionCode 56): one-swipe page turning, page scrolling, and an update notice.
 - **2.5.3** (versionCode 55): reading and playback fixes, Text to Audio improvements.
 - **2.5.2**: backup and restore, the AI describer rework, the profile and optional Google account, and stability fixes.

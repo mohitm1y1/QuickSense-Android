@@ -42,6 +42,9 @@ final class RecycleStore {
         String moved = "";
     }
 
+    /** True when recycle.json exists but could not be read, so nothing may be written over it. */
+    static volatile boolean lastIndexDamaged;
+
     private RecycleStore() {}
 
     static File file(Context c) { return new File(c.getFilesDir(), "recycle.json"); }
@@ -60,6 +63,7 @@ final class RecycleStore {
 
     static synchronized List<Item> list(Context c) {
         List<Item> out = new ArrayList<Item>();
+        lastIndexDamaged = false;
         File f = file(c);
         if (!f.exists()) return out;
         try {
@@ -77,7 +81,10 @@ final class RecycleStore {
                 it.moved = o.optString("moved", "");
                 if (!it.id.isEmpty()) out.add(it);
             }
-        } catch (Throwable ignored) { }
+        } catch (Throwable t) {
+            // An unreadable index is kept exactly as it is: writing now would lose what it held.
+            lastIndexDamaged = true;
+        }
         return out;
     }
 
@@ -104,6 +111,9 @@ final class RecycleStore {
      */
     static synchronized String put(Context c, String type, String title, String detail, String payload, File moved) {
         List<Item> all = list(c);
+        // An index that cannot be read is never written over: the caller keeps the original.
+        if (lastIndexDamaged) return null;
+        if (moved != null && !moved.exists()) return null;   // a file-backed item with no file is no use
         Item it = new Item();
         it.id = "r" + System.currentTimeMillis() + "-" + (all.size() + 1);
         it.type = type;
@@ -111,18 +121,35 @@ final class RecycleStore {
         it.detail = detail == null ? "" : detail;
         it.payload = payload == null ? "" : payload;
         it.at = System.currentTimeMillis();
-        if (moved != null && moved.exists()) {
-            File dest = new File(dir(c), it.id + (moved.isDirectory() ? "" : "-" + moved.getName()));
-            if (moved.renameTo(dest)) {
-                it.moved = dest.getName();
-            } else {
-                it.moved = "";
-            }
+        File dest = null;
+        if (moved != null) {
+            File d = dir(c);
+            if (!d.isDirectory() && !d.mkdirs()) return null;          // nowhere to put it: keep the original
+            dest = new File(d, it.id + (moved.isDirectory() ? "" : "-" + moved.getName()));
+            if (!moved.renameTo(dest) || !dest.exists()) return null;   // the move failed: keep the original
+            it.moved = dest.getName();
         }
         all.add(0, it);
-        if (!save(c, all)) return null;
+        if (!save(c, all)) {
+            // The record could not be written, so the file goes back where it came from rather than
+            // sitting somewhere neither the library nor the bin can reach.
+            if (dest != null) {
+                File back = new File(moved.getAbsolutePath());
+                if (!dest.renameTo(back)) noteRecovery(c, dest.getAbsolutePath());
+            }
+            return null;
+        }
         sweep(c);
         return it.id;
+    }
+
+    /** Last resort when a move cannot be reversed: the file's place is written down where it can be found. */
+    private static void noteRecovery(Context c, String path) {
+        try {
+            File f = new File(c.getFilesDir(), "recycle-recover.txt");
+            FileOutputStream out = new FileOutputStream(f, true);
+            try { out.write((path + "\n").getBytes("UTF-8")); } finally { out.close(); }
+        } catch (Throwable ignored) { }
     }
 
     /** Puts one item back where it came from. False when it cannot be done, with the reason shown. */
@@ -144,28 +171,38 @@ final class RecycleStore {
         }
         if (!done) return false;
         all.remove(it);
+        List<Item> rest = new ArrayList<Item>(all);
+        if (!save(c, rest)) {
+            // The data is back, so this is not a failure to report; the record stays, and the duplicate
+            // guards in each restore keep a second press from making a second copy.
+            return true;
+        }
         deleteMoved(c, it);
-        return save(c, all);
+        return true;
     }
 
     /** Deletes one item for good. */
     static synchronized boolean purge(Context c, String id) {
         List<Item> all = list(c);
+        if (lastIndexDamaged) return false;
         Item it = null;
         for (Item x : all) if (x.id.equals(id)) it = x;
         if (it == null) return false;
         all.remove(it);
+        // The record goes first: if it cannot be written, nothing has been deleted.
+        if (!save(c, all)) return false;
         deleteMoved(c, it);
-        return save(c, all);
+        return true;
     }
 
     static synchronized int empty(Context c) {
         List<Item> all = list(c);
-        int n = all.size();
+        if (lastIndexDamaged || all.isEmpty()) return 0;
+        // The index is emptied and saved first. If that fails, nothing is deleted and the count is zero,
+        // so the screen can never announce a deletion that did not happen.
+        if (!save(c, new ArrayList<Item>())) return 0;
         for (Item it : all) deleteMoved(c, it);
-        all.clear();
-        save(c, all);
-        return n;
+        return all.size();
     }
 
     /** Removes items older than the retention period. A period of zero keeps everything for ever. */

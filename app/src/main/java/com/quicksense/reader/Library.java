@@ -200,10 +200,12 @@ public final class Library {
     public static synchronized boolean putBack(Context c, String id, String title, String ext, String key,
                                                long added, long opened, File from) throws Exception {
         if (id == null || id.isEmpty() || ext == null || ext.isEmpty() || from == null || !from.exists()) return false;
-        File dest = new File(dir(c), id + "." + ext);
-        copyFile(from, dest);
         List<Book> books = list(c);
-        for (Book b : books) if (b.id.equals(id)) return true;
+        for (Book b : books) if (b.id.equals(id)) return false;   // the id is taken: never overwrite it
+        File dest = new File(dir(c), id + "." + ext);
+        if (dest.exists()) return false;                          // a file is already there: keep it
+        copyFile(from, dest);
+        if (!dest.exists()) return false;
         Book b = new Book();
         b.id = id;
         b.title = title == null || title.isEmpty() ? "Book" : title;

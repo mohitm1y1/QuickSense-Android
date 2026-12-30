@@ -206,9 +206,9 @@ final class Backup {
             for (String name : prefsFor(part)) {
                 if (never(name)) continue;
                 JSONObject one = dump(c, name);
-                if (one.length() == 0) continue;
+                // The group is written even when it is empty: that is how a restore is told to clear it.
                 prefs.put(name, one);
-                s.prefs++;
+                if (one.length() > 0) s.prefs++;
             }
         }
         if (chosen.contains(PART_LIBRARY)) s.books = Library.list(c).size();
@@ -251,6 +251,7 @@ final class Backup {
         if (chosen.contains(PART_LIBRARY)) {
             File idx = new File(c.getFilesDir(), "library.json");
             if (idx.exists()) fileEntry(z, "library.json", idx);
+            else entry(z, "library.json", "[]".getBytes("UTF-8"));
             File libDir = new File(c.getFilesDir(), "library");
             File[] books = libDir.listFiles();
             if (books != null) for (File f : books) if (f.isFile()) fileEntry(z, "library/" + f.getName(), f);
@@ -258,10 +259,12 @@ final class Backup {
         if (chosen.contains(PART_NOTES)) {
             File notes = new File(c.getFilesDir(), "notepad.json");
             if (notes.exists()) fileEntry(z, "notepad.json", notes);
+            else entry(z, "notepad.json", "[]".getBytes("UTF-8"));
         }
         if (chosen.contains(PART_STUDY)) {
             File study = StudyStore.file(c);
             if (study.exists()) fileEntry(z, "study.json", study);
+            else entry(z, "study.json", StudyStore.toJson(new StudyStore.Data()).getBytes("UTF-8"));
         }
         if (vaultJson != null) entry(z, "passwords.json", vaultJson.getBytes("UTF-8"));
         if (recovery) {
@@ -530,6 +533,13 @@ final class Backup {
                 } else if ("vault.bin".equals(name)) {
                     // Only this phone's own before-restore copy carries this, and only this phone can open it.
                     if (!fromRecovery) { skipEntry(z); continue; }
+                    if (merge) {
+                        // A merge adds to what is here. It must never put older file contents over the
+                        // vault that is live now, so saved passwords are left exactly as they are.
+                        skipEntry(z);
+                        warn = "Saved passwords were not changed: a merge never replaces them.";
+                        continue;
+                    }
                     if (only != null && !only.contains(PART_PASSWORDS)) { skipEntry(z); continue; }
                     writeFile(new File(c.getFilesDir(), "vault.bin"), z);
                     restored.add(PART_PASSWORDS);

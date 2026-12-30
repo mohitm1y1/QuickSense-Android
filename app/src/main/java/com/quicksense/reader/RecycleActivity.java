@@ -138,7 +138,11 @@ public class RecycleActivity extends Activity {
                     @Override public void onClick(DialogInterface d, int w) {
                         int n = RecycleStore.empty(RecycleActivity.this);
                         draw();
-                        say("Bin emptied. " + n + (n == 1 ? " item deleted for good." : " items deleted for good."));
+                        if (n == 0 && !RecycleStore.list(RecycleActivity.this).isEmpty()) {
+                            say("Nothing was deleted. The bin could not be written, so everything is still in it.");
+                        } else {
+                            say("Bin emptied. " + n + (n == 1 ? " item deleted for good." : " items deleted for good."));
+                        }
                     }
                 })
                 .setNegativeButton("Cancel", null).show();

@@ -155,9 +155,16 @@ public class ChecklistActivity extends Activity {
                     .setMessage(o.optString("n") + ". The list moves to the recycle bin, where you can put it back.")
                     .setPositiveButton("Delete", new DialogInterface.OnClickListener() {
                         @Override public void onClick(DialogInterface d, int w) {
+                            String binId = null;
                             try {
-                                RecycleStore.put(ChecklistActivity.this, RecycleStore.CHECKLIST, o.optString("n"), "", o.toString(), null);
-                            } catch (Throwable ignored) { }
+                                binId = RecycleStore.put(ChecklistActivity.this, RecycleStore.CHECKLIST, o.optString("n"), "", o.toString(), null);
+                            } catch (Throwable ignored) {
+                                binId = null;
+                            }
+                            if (binId == null) {
+                                status.setText("The list could not be moved to the recycle bin, so it was not deleted.");
+                                return;
+                            }
                             JSONArray nl = new JSONArray();
                             for (int k = 0; k < lists.length(); k++) if (k != open) nl.put(lists.opt(k));
                             lists = nl; save(); open = -1; draw(); status.setText("List moved to the recycle bin.");

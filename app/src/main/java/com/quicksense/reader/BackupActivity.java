@@ -501,17 +501,21 @@ public class BackupActivity extends Activity {
                 // A copy of what is on the phone right now, made and checked before anything is written.
                 // A restore without its undo is not started at all.
                 File recovery = new File(getFilesDir(), "before-restore.qsb");
+                File temp = new File(getFilesDir(), "before-restore.tmp");
                 boolean kept = false;
                 try {
-                    FileOutputStream ro = new FileOutputStream(recovery);
+                    FileOutputStream ro = new FileOutputStream(temp);
                     Backup.write(BackupActivity.this, ro, Backup.everything(), null, true);
                     ro.close();
-                    kept = Backup.looksComplete(recovery);
+                    // The new copy has to be a whole, readable backup before it may take the place of
+                    // the last good one, which is left alone if anything about this fails.
+                    Backup.validate(new FileInputStream(temp));
+                    kept = temp.renameTo(recovery) || (recovery.delete() && temp.renameTo(recovery));
                 } catch (Throwable e) {
                     kept = false;
                 }
                 if (!kept) {
-                    if (recovery.exists()) recovery.delete();
+                    if (temp.exists()) temp.delete();
                     if (unlocked != null) unlocked.delete();
                     runOnUiThread(new Runnable() {
                         @Override public void run() {
@@ -577,7 +581,9 @@ public class BackupActivity extends Activity {
      */
     private void askPreviousState() {
         final File rec = new File(getFilesDir(), "before-restore.qsb");
-        if (!Backup.looksComplete(rec)) {
+        boolean usable = false;
+        try { Backup.validate(new FileInputStream(rec)); usable = true; } catch (Throwable ignored) { usable = false; }
+        if (!usable) {
             say("There is no previous state saved on this phone. One is kept each time a restore replaces what is here.");
             return;
         }

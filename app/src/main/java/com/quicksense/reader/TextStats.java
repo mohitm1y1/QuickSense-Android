@@ -57,7 +57,8 @@ public final class TextStats {
         List<String> out = new ArrayList<String>();
         for (String part : text.replace("\r", "").split("(?<=[.!?\u0964\u0965])\\s+|\\n\\s*\\n")) {
             String t = part.replaceAll("\\s+", " ").trim();
-            if (t.length() >= 3 && WORD.matcher(t).find()) out.add(t);
+            // A short sentence is still a sentence: "Go!" and "I?" both count in the statistics.
+            if (!t.isEmpty() && WORD.matcher(t).find()) out.add(t);
         }
         return out;
     }

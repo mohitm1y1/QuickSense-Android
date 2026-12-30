@@ -24,7 +24,7 @@ final class TextCursor {
         if (text == null || text.isEmpty()) return 0;
         int i = Math.max(0, Math.min(at, text.length() - 1));
         while (i > 0) {
-            if (endsSentence(text.charAt(i - 1))) break;
+            if (endsSentence(text.charAt(i - 1)) && !insideNumber(text, i - 1)) break;
             i--;
         }
         while (i < text.length() && blank(text.charAt(i))) i++;
@@ -35,7 +35,7 @@ final class TextCursor {
     static int nextSentence(String text, int at) {
         if (text == null) return -1;
         int i = Math.max(0, at);
-        while (i < text.length() && !endsSentence(text.charAt(i))) i++;
+        while (i < text.length() && (!endsSentence(text.charAt(i)) || insideNumber(text, i))) i++;
         if (i >= text.length()) return -1;
         while (i < text.length() && (endsSentence(text.charAt(i)) || blank(text.charAt(i)))) i++;
         return i < text.length() ? i : -1;
@@ -48,7 +48,7 @@ final class TextCursor {
         if (i <= 0) return -1;
         i--;                       // step back off the current sentence
         while (i > 0 && blank(text.charAt(i))) i--;
-        while (i > 0 && !endsSentence(text.charAt(i - 1))) i--;
+        while (i > 0 && (!endsSentence(text.charAt(i - 1)) || insideNumber(text, i - 1))) i--;
         while (i < text.length() && blank(text.charAt(i))) i++;
         return i;
     }
@@ -95,7 +95,7 @@ final class TextCursor {
         if (text == null || text.isEmpty()) return "";
         int start = sentenceStart(text, at);
         int end = start;
-        while (end < text.length() && !endsSentence(text.charAt(end))) end++;
+        while (end < text.length() && (!endsSentence(text.charAt(end)) || insideNumber(text, end))) end++;
         if (end < text.length() && text.charAt(end) != '\n') end++;
         return text.substring(start, Math.min(end, text.length())).trim();
     }
@@ -113,7 +113,17 @@ final class TextCursor {
     }
 
     private static boolean isWordChar(char c) {
+        // A Hindi vowel sign or a joined emoji belongs to the word it sits on, so a word never stops
+        // in the middle of one.
+        if (TextTools.isCombining(c)) return true;
         return Character.isLetterOrDigit(c) || c == '\'' || c == '\u2019' || c == '-';
+    }
+
+    /** True when this full stop is part of a number, as in 3.14, and so does not end a sentence. */
+    private static boolean insideNumber(String text, int at) {
+        if (text == null || at <= 0 || at + 1 >= text.length()) return false;
+        char before = text.charAt(at - 1), after = text.charAt(at + 1);
+        return text.charAt(at) == '.' && Character.isDigit(before) && Character.isDigit(after);
     }
 
     /** A word said one letter at a time, for spelling: "m o h i t". */

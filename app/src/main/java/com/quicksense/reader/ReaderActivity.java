@@ -1025,9 +1025,23 @@ public class ReaderActivity extends Activity {
                             in.close();
                             curPath = keep.getAbsolutePath();
                         }
-                        Library.remove(ReaderActivity.this, b);
+                        // The same reversible removal the Library screen uses: the book goes to the
+                        // bin, so a wrong press is not the end of it.
+                        File moved = Library.detach(ReaderActivity.this, b);
+                        String payload = new org.json.JSONObject().put("id", b.id).put("title", b.title)
+                                .put("ext", b.ext).put("key", b.key).put("added", b.added)
+                                .put("opened", b.opened).toString();
+                        String binId = RecycleStore.put(ReaderActivity.this, RecycleStore.BOOK, b.title, b.ext, payload, moved);
+                        if (binId == null) {
+                            // Nothing was recorded in the bin, so the book goes straight back.
+                            Library.putBack(ReaderActivity.this, b.id, b.title, b.ext, b.key, b.added, b.opened, moved);
+                            msg = "The book could not be moved to the recycle bin, so it is still in your library.";
+                        } else {
+                            msg = "Moved to the recycle bin. You can put it back from there.";
+                        }
+                    } else {
+                        msg = "This book is not in your library.";
                     }
-                    msg = "Removed from your library.";
                 } catch (Exception e) {
                     msg = "Sorry, the book could not be removed.";
                 }

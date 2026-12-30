@@ -86,6 +86,7 @@ final class TtaSplit {
         while (s.length() > maxChars) {
             int cut = s.lastIndexOf(' ', maxChars);
             if (cut < maxChars / 2) cut = maxChars;
+            cut = TextTools.safeCut(s, cut);
             out.add(s.substring(0, cut).trim());
             s = s.substring(cut).trim();
         }

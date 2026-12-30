@@ -73,11 +73,30 @@ public final class TextTools {
                 }
             }
             if (cut < 0) cut = max;
+            cut = safeCut(rest, cut);
             out.add(rest.substring(0, cut).trim());
             rest = rest.substring(cut).trim();
         }
         if (!rest.isEmpty()) out.add(rest);
         return out;
+    }
+
+    /**
+     * Moves a cut back so it never lands inside a character: an emoji is two Java characters, and a
+     * Devanagari vowel sign belongs to the letter before it. Half of either is not text any more.
+     */
+    static int safeCut(String s, int at) {
+        int cut = Math.max(1, Math.min(at, s.length()));
+        if (cut < s.length() && Character.isLowSurrogate(s.charAt(cut)) && Character.isHighSurrogate(s.charAt(cut - 1))) cut--;
+        while (cut > 1 && cut < s.length() && isCombining(s.charAt(cut))) cut--;
+        return Math.max(1, cut);
+    }
+
+    /** A mark that sits on the character before it, such as a Hindi vowel sign. */
+    static boolean isCombining(char c) {
+        int t = Character.getType(c);
+        return t == Character.NON_SPACING_MARK || t == Character.COMBINING_SPACING_MARK
+                || t == Character.ENCLOSING_MARK || c == '\u200d' || c == '\u200c';
     }
 
     private static boolean endsSentence(String line) {
