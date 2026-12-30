@@ -105,6 +105,11 @@ public class MainActivity extends Activity {
         {"Audio Editor", 0xFF00695C, AudioEditorActivity.class},
         {"AI Image Describer", 0xFF6A1B9A, ImageDescriberActivity.class},
         {"Text to Audio", 0xFF00838F, TtaActivity.class},
+        {"Reading History", 0xFF6A1B9A, ReadingHistoryActivity.class},
+        {"Study Mode", 0xFF2E7D32, StudyActivity.class},
+        {"Recycle Bin", 0xFF455A64, RecycleActivity.class},
+        {"Storage", 0xFF00695C, StorageActivity.class},
+        {"Diagnostic Report", 0xFF37474F, DiagnosticsActivity.class},
     };
 
     private android.view.View drawer, main;
@@ -140,11 +145,11 @@ public class MainActivity extends Activity {
     static final String[] CATS = {"DocSpace", "LensLab", "WordFlow", "SoundBox", "LifeHub"};
     static final int[] CAT_COLORS = {0xFF1E88E5, 0xFF00897B, 0xFF283593, 0xFFD84315, 0xFF2E7D32};
     static final String[][] CAT_ITEMS = {
-        {"Document Reader", "Document Analyzer", "Document Converter", "Document Creator", "PDF Tools", "Image and PDF Resizer", "Doc Helper", "Text to Audio"},
+        {"Document Reader", "Document Analyzer", "Document Converter", "Document Creator", "PDF Tools", "Image and PDF Resizer", "Doc Helper", "Text to Audio", "Reading History"},
         {"AI Image Describer", "Text Reader", "Selfie", "Scanner", "Color Identifier", "QR Codes"},
-        {"Text Tools", "Text Translator", "Notepad"},
+        {"Text Tools", "Text Translator", "Notepad", "Study Mode"},
         {"Voice Recorder", "My Player", "Audio Editor"},
-        {"Study Hub", "Reminders", "Clock", "Calculator", "Date Calculator", "Status", "Checklists", "Timetable", "Bill Helper", "Braille", "Link Saver", "Password Saver", "Unit Converter"}};
+        {"Study Hub", "Reminders", "Clock", "Calculator", "Date Calculator", "Status", "Checklists", "Timetable", "Bill Helper", "Braille", "Link Saver", "Password Saver", "Unit Converter", "Recycle Bin", "Storage", "Diagnostic Report"}};
 
     static Class<?> targetFor(String name) {
         for (Object[] f : FEATURES) if (name.equals(f[0])) return (Class<?>) f[2];

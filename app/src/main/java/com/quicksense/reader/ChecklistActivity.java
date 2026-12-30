@@ -151,12 +151,16 @@ public class ChecklistActivity extends Activity {
         });
         del.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                new AlertDialog.Builder(ChecklistActivity.this).setTitle("Delete this list?").setMessage(o.optString("n"))
+                new AlertDialog.Builder(ChecklistActivity.this).setTitle("Delete this list?")
+                    .setMessage(o.optString("n") + ". The list moves to the recycle bin, where you can put it back.")
                     .setPositiveButton("Delete", new DialogInterface.OnClickListener() {
                         @Override public void onClick(DialogInterface d, int w) {
+                            try {
+                                RecycleStore.put(ChecklistActivity.this, RecycleStore.CHECKLIST, o.optString("n"), "", o.toString(), null);
+                            } catch (Throwable ignored) { }
                             JSONArray nl = new JSONArray();
                             for (int k = 0; k < lists.length(); k++) if (k != open) nl.put(lists.opt(k));
-                            lists = nl; save(); open = -1; draw(); status.setText("List deleted.");
+                            lists = nl; save(); open = -1; draw(); status.setText("List moved to the recycle bin.");
                         }
                     }).setNegativeButton("Cancel", null).show();
             }

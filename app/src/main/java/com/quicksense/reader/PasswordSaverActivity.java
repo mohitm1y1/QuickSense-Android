@@ -241,9 +241,20 @@ public class PasswordSaverActivity extends Activity {
                     @Override
                     public void onClick(DialogInterface dlg, int w) {
                         List<PasswordStore.Entry> list = PasswordStore.load(PasswordSaverActivity.this);
+                        // A vault that could not be opened is left exactly as it is: saving now would
+                        // write an empty list over it and the saved details would be gone for good.
+                        if (PasswordStore.lastLoadFailed) {
+                            status.setText("The saved details could not be opened, so nothing was deleted.");
+                            return;
+                        }
                         PasswordStore.Entry x = null;
                         for (PasswordStore.Entry y : list) if (y.id.equals(e.id)) x = y;
-                        if (x != null) list.remove(x);
+                        if (x == null) {
+                            status.setText("That saved detail is not there any more.");
+                            render();
+                            return;
+                        }
+                        list.remove(x);
                         boolean ok = PasswordStore.save(PasswordSaverActivity.this, list);
                         shown.remove(e.id);
                         render();

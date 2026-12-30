@@ -75,6 +75,13 @@ public class SettingsActivity extends Activity {
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         Button profile = Ui.bigButton(this, "Profile", "Profile", 0xFF00695C);
         body.addView(profile);
+        if (!oneTab) {
+            Button lang = Ui.bigButton(this, "App language", "App language", 0xFF283593);
+            body.addView(lang);
+            lang.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { askLanguage(); }
+            });
+        }
         profile.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { startActivity(new Intent(SettingsActivity.this, ProfileActivity.class)); }
         });
@@ -763,5 +770,23 @@ public class SettingsActivity extends Activity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+    }
+
+    /** The app's own language: the phone's own, English, or Hindi. */
+    private void askLanguage() {
+        final String[] names = new String[Strings.CODES.length];
+        for (int i = 0; i < names.length; i++) names[i] = Strings.nameFor(Strings.CODES[i]);
+        int at = 0;
+        for (int i = 0; i < Strings.CODES.length; i++) if (Strings.CODES[i].equals(Strings.chosen(this))) at = i;
+        new AlertDialog.Builder(this).setTitle("App language")
+                .setMessage("This changes the words of the app itself. Documents are read as they are, in their own language.")
+                .setSingleChoiceItems(names, at, new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int which) {
+                        Strings.set(SettingsActivity.this, Strings.CODES[which]);
+                        d.dismiss();
+                        recreate();
+                    }
+                })
+                .setNegativeButton("Cancel", null).show();
     }
 }

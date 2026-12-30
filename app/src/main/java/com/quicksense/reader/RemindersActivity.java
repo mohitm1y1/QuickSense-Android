@@ -36,8 +36,11 @@ public class RemindersActivity extends Activity {
     private Button dateBtn, timeBtn;
     private LinearLayout permBox;
     private Button soundBtn;
+    private TextView formTitle;
     private Button repeatBtn;
     private int repeat;
+    /** 0 while making a new reminder, otherwise the id of the reminder being changed. */
+    private int editingId;
     private static final String[] REPEAT_NAMES = {"Does not repeat", "Every day", "Every week"};
     private static final int REQ_SOUND = 92;
 
@@ -71,9 +74,9 @@ public class RemindersActivity extends Activity {
     protected void onCreate(Bundle b) {
         AppSettings.applyTheme(this);
         super.onCreate(b);
-        LinearLayout body = Ui.page(this, "Reminders", "Type what to be reminded of, choose the date and the time, choose the sound if you want another one, choose Repeat for every day or every week, then press Add reminder. "
-                + "At that time the phone shows a notification with the chosen sound and the app says the reminder aloud. Press a reminder in the list to delete it. "
-                + "Reminders are kept after the phone restarts. If notifications are blocked, allow them in the app settings.");
+        LinearLayout body = Ui.page(this, "Reminders", "Type what to be reminded of, choose the date and the time, choose the sound if you want another one, choose Repeat for every day or every week, then press OK. "
+                + "At that time the phone shows a notification with the chosen sound and the app says the reminder aloud. Press a saved reminder to change it, or press Delete beside it to remove it. "
+                + "Cancel leaves without saving. Reminders are kept after the phone restarts. If notifications are blocked, allow them in the app settings.");
         permBox = new LinearLayout(this);
         permBox.setOrientation(LinearLayout.VERTICAL);
         body.addView(permBox);
@@ -87,12 +90,18 @@ public class RemindersActivity extends Activity {
         timeBtn = Ui.bigButton(this, "Choose time", "Choose time", 0xFF1E88E5);
         soundBtn = Ui.bigButton(this, "Choose sound", "Choose sound", 0xFF00897B);
         repeatBtn = Ui.bigButton(this, "Repeat: Does not repeat", "Repeat. Now: Does not repeat", 0xFF6D4C41);
-        Button add = Ui.bigButton(this, "Add reminder", "Add reminder", 0xFF4527A0);
+        Button ok = Ui.bigButton(this, "OK", "OK", 0xFF2E7D32);
+        Button cancel = Ui.bigButton(this, "Cancel", "Cancel", 0xFF455A64);
+        formTitle = Ui.text(this, "New reminder", 20, true);
+        formTitle.setAccessibilityHeading(true);
+        formTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+        body.addView(formTitle);
         body.addView(dateBtn);
         body.addView(timeBtn);
         body.addView(soundBtn);
         body.addView(repeatBtn);
-        body.addView(add);
+        body.addView(ok);
+        body.addView(cancel);
         status = Ui.text(this, "", 18, true);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         body.addView(status);
@@ -154,8 +163,11 @@ public class RemindersActivity extends Activity {
                 status.setText(REPEAT_NAMES[repeat] + ".");
             }
         });
-        add.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { addReminder(); }
+        ok.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { saveReminder(); }
+        });
+        cancel.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { cancelEdit(); }
         });
         ReminderReceiver.ensureChannel(this);
         askNotifications();
@@ -203,22 +215,64 @@ public class RemindersActivity extends Activity {
         refreshList();
     }
 
-    private void addReminder() {
+    /** OK: saves a new reminder, or saves the changes to the one being edited. */
+    private void saveReminder() {
         String t = title.getText().toString().trim();
         if (t.isEmpty()) { status.setText("Type a title first."); title.requestFocus(); return; }
         if (!dateSet || !timeSet) { status.setText("Choose the date and the time first."); return; }
         long ms = when.getTimeInMillis();
         if (ms <= System.currentTimeMillis() + 5000) { status.setText("That time has passed. Choose a time in the future."); return; }
-        ReminderStore.Item it = ReminderStore.add(this, t, ms, repeat);
-        String note = "";
-        if (!ReminderStore.exactAllowed(this)) note = " The phone does not allow exact alarms for this app, so it may be a few minutes late. Allow alarms in the app settings for exact timing.";
-        status.setText("Reminder added for " + DateFormat.getDateTimeInstance(DateFormat.FULL, DateFormat.SHORT).format(new Date(it.time)) + (repeat > 0 ? ", " + REPEAT_NAMES[repeat].toLowerCase() : "") + "." + note);
+        String when2 = DateFormat.getDateTimeInstance(DateFormat.FULL, DateFormat.SHORT).format(new Date(ms))
+                + (repeat > 0 ? ", " + REPEAT_NAMES[repeat].toLowerCase() : "");
+        String what;
+        if (editingId > 0) {
+            ReminderStore.update(this, editingId, t, ms, repeat);
+            what = "Reminder saved for " + when2 + ".";
+        } else {
+            ReminderStore.add(this, t, ms, repeat);
+            what = "Reminder added for " + when2 + ".";
+        }
+        String note = ReminderStore.exactAllowed(this) ? ""
+                : " The phone does not allow exact alarms for this app, so it may be a few minutes late. Allow alarms in the app settings for exact timing.";
+        status.setText(what + note);
+        clearForm();
+        refreshList();
+    }
+
+    /** Cancel: leaves the form without saving anything. */
+    private void cancelEdit() {
+        boolean hadSomething = editingId > 0 || !title.getText().toString().trim().isEmpty() || dateSet || timeSet;
+        clearForm();
+        status.setText(hadSomething ? "Cancelled. Nothing was saved." : "Nothing to cancel.");
+    }
+
+    /** Puts the form back to making a new reminder. */
+    private void clearForm() {
+        editingId = 0;
         title.setText("");
         dateSet = false; timeSet = false; repeat = 0;
         repeatBtn.setText("Repeat: Does not repeat"); repeatBtn.setContentDescription("Repeat. Now: Does not repeat");
         dateBtn.setText("Choose date"); dateBtn.setContentDescription("Choose date");
         timeBtn.setText("Choose time"); timeBtn.setContentDescription("Choose time");
-        refreshList();
+        formTitle.setText("New reminder");
+    }
+
+    /** Pressing a saved reminder loads it into the form so it can be changed. */
+    private void editReminder(ReminderStore.Item it) {
+        editingId = it.id;
+        title.setText(it.title);
+        when.setTimeInMillis(it.time);
+        dateSet = true; timeSet = true;
+        repeat = it.repeat;
+        dateBtn.setText("Date: " + DateFormat.getDateInstance(DateFormat.FULL).format(new Date(it.time)));
+        dateBtn.setContentDescription(dateBtn.getText());
+        timeBtn.setText("Time: " + DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date(it.time)));
+        timeBtn.setContentDescription(timeBtn.getText());
+        repeatBtn.setText("Repeat: " + REPEAT_NAMES[repeat]);
+        repeatBtn.setContentDescription("Repeat. Now: " + REPEAT_NAMES[repeat]);
+        formTitle.setText("Editing: " + it.title);
+        status.setText("Editing " + it.title + ". Change what you want, then press OK.");
+        title.requestFocus();
     }
 
     private void refreshList() {
@@ -228,10 +282,21 @@ public class RemindersActivity extends Activity {
         long now = System.currentTimeMillis();
         for (final ReminderStore.Item it : items) {
             String label = it.title + ", " + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(new Date(it.time)) + (it.repeat > 0 ? ", " + REPEAT_NAMES[it.repeat].toLowerCase() : "") + (it.time < now && it.repeat == 0 ? ", past" : "");
-            Button bt = Ui.bigButton(this, label, label + ". Press to delete", it.time < now && it.repeat == 0 ? 0xFF757575 : 0xFF4527A0);
-            bt.setTextSize(18);
-            listBox.addView(bt);
-            bt.setOnClickListener(new View.OnClickListener() {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            Button open = Ui.bigButton(this, label, label + ". Press to change", it.time < now && it.repeat == 0 ? 0xFF757575 : 0xFF4527A0);
+            open.setTextSize(18);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            open.setLayoutParams(lp);
+            Button del = Ui.bigButton(this, "Delete", "Delete", 0xFFC62828);
+            del.setTextSize(18);
+            row.addView(open);
+            row.addView(del);
+            listBox.addView(row);
+            open.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { editReminder(it); }
+            });
+            del.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     new AlertDialog.Builder(RemindersActivity.this).setTitle("Delete reminder").setMessage(it.title)
@@ -239,6 +304,7 @@ public class RemindersActivity extends Activity {
                                 @Override
                                 public void onClick(DialogInterface d, int w) {
                                     ReminderStore.remove(RemindersActivity.this, it.id);
+                                    if (editingId == it.id) clearForm();
                                     status.setText("Reminder deleted.");
                                     refreshList();
                                 }

@@ -46,6 +46,11 @@ final class HelpTexts {
         else if (cls.equals("OpenFileActivity")) k = "open";
         else if (cls.equals("ZipBrowseActivity")) k = "zip";
         else if (cls.equals("QrActivity")) k = "qr";
+        else if (cls.equals("StudyActivity")) k = "studymode";
+        else if (cls.equals("ReadingHistoryActivity")) k = "history";
+        else if (cls.equals("RecycleActivity")) k = "recycle";
+        else if (cls.equals("StorageActivity")) k = "storage";
+        else if (cls.equals("DiagnosticsActivity")) k = "diagnostics";
         else if (cls.equals("UpdateActivity") || cls.equals("SettingsActivity") || cls.equals("PageSoundActivity")) k = "settings";
         else if (cls.equals("CategoryActivity")) k = "category";
         else k = "general";
@@ -53,6 +58,34 @@ final class HelpTexts {
     }
 
     private static String[] get(String k) {
+        if (k.equals("studymode")) return new String[] {"Study Mode",
+            "# What it does\nKeeps what you save while reading: highlighted paragraphs, notes taken from a page, questions with their answers, and revision lists that gather any of them. Everything stays on your phone.\n"
+            + "# Save something\nWhile reading, open More options, press Save to study, then choose highlight, note or question. The item remembers the book, the page and the paragraph.\n"
+            + "# Open an item\nPress it, and the book opens at that page. If the book has been deleted, it says so and the saved words stay.\n"
+            + "# Revision lists\nPress Revision list to make one. Open an item's More options and press Add to a revision list. Read my revision list reads a whole list out, one item after another, and Stop reading stops it.\n"
+            + "# Take it with you\nExport study notes sends everything as text, so you can keep it, print it or send it to someone.\n"
+            + "# In a backup\nStudy notes travel in a backup when Study notes and highlights is ticked. A merge adds to what is here; it never replaces it.\n"};
+        if (k.equals("history")) return new String[] {"Reading History",
+            "# What it does\nLists the books you have read, newest first, with the page you were on.\n"
+            + "# Carry on\nPress a book and it opens on that page.\n"
+            + "# Remove one\nMore options on a book takes it out of the history. The book and your reading position stay.\n"
+            + "# Clear all\nClear history empties the list. The books themselves are not touched.\n"};
+        if (k.equals("recycle")) return new String[] {"Recycle Bin",
+            "# What it does\nWhen you delete a note, a book, a saved link, a checklist or a recording, it comes here instead of disappearing.\n"
+            + "# Put it back\nPress an item, then Restore. It goes back where it came from.\n"
+            + "# Delete for good\nPress an item, then Delete for good, or press Empty the bin. That cannot be undone.\n"
+            + "# How long it stays\nKeep for sets the number of days, from one day to ninety, or for ever. When the time is up the item is deleted by itself.\n"
+            + "# Not in a backup\nThe bin stays on this phone. It is not in a backup, and restoring a backup never empties it.\n"};
+        if (k.equals("storage")) return new String[] {"Storage",
+            "# What it shows\nHow much room the app is using: the library, cached files, Text to Audio parts, shared files, recording drafts, the recycle bin and the recovery copy, plus how much space is free.\n"
+            + "# Clearing cached files\nDeletes temporary copies made while opening documents and files you exported. Your books, notes, links, reminders, recordings and settings are not touched.\n"
+            + "# Clearing Text to Audio parts\nDeletes the parts of a conversion. A conversion that stopped will start again from the beginning instead of carrying on. Saved audio files are not touched.\n"
+            + "# Clearing the recovery copy\nThat copy is what Restore previous state puts back. Without it the last restore cannot be undone. The question says so before anything is deleted.\n"};
+        if (k.equals("diagnostics")) return new String[] {"Diagnostic Report",
+            "# What it is\nA short report about the app and the phone, to paste into a message when something goes wrong.\n"
+            + "# What it holds\nVersion and build number, Android version, phone model, free and total storage, the speech engine, the app language, how many books are in the library, and the kinds of recent failures.\n"
+            + "# What it never holds\nNo documents, no notes, no addresses, no saved passwords, no keys. Failures are kept as a name and a time only.\n"
+            + "# Copy it\nPress Copy diagnostic information, then paste it into a message.\n"};
         if (k.equals("cat0")) return new String[] {"DocSpace",
             "# What is in DocSpace\n" + "Document Reader: opens PDF, Word, EPUB and text files and reads them page by page, with speech. It has search, bookmarks and a library.\n" + "Document Analyzer: tells you about a document, such as its size, pages, words and dates.\n" + "Document Converter: changes a document from one format to another, for example Word to PDF.\n" + "Document Creator: makes a new document from text you type or dictate and saves it as a file.\n" + "PDF Tools: merges, splits, rotates and compresses PDF files.\n" + "Image and PDF Resizer: makes a photo or a PDF smaller, down to a size you pick, so it fits a website upload limit.\n" + "Doc Helper: checks if a file has real text or only pictures, lists headings, fills PDF forms and scans pages to one PDF.\n"};
         if (k.equals("cat1")) return new String[] {"LensLab",
@@ -76,7 +109,7 @@ final class HelpTexts {
             + "# Honest limits\nText recognition can make mistakes. The scanned PDF has pictures only, with no hidden searchable text. A flat PDF with no real fields, such as a scan, cannot be filled. Only the first 100 pages are read for a text copy."};
         if (k.equals("ask")) return new String[] {"Ask about this document",
             "# What it does\nYou type a question about the document you are reading and get an answer from an AI service.\n"
-            + "# Uses the internet\nThe text you choose and your question are sent over the internet to an AI service. It may also go to a second AI company, the free provider, and that company may use what is sent to improve its products. This happens on its own when you press Send, and there is no setting to turn it off. Do not use it for private documents.\n"
+            + "# Uses the internet\nThe text you choose and your question are sent over the internet to a free AI service. If that one is busy, the same thing is sent to another free AI service instead, so it can pass through more than one of them. Those services may use what is sent to improve their products. This happens on its own when you press Send, and there is no setting to turn it off. Do not use it for private documents.\n"
             + "# Steps\n1. Open a document in the reader.\n2. Press More options, then Ask about this page.\n3. Type your question and press Send. You hear Thinking while it works.\n4. At the top, Select model chooses which model answers. Your last choice is remembered. The answer from that model is shown. Your questions and the answers stay on the screen in order, each with a Copy button.\n"
             + "# Limits\nAnswers can be wrong. Check anything important. It sends the current page only. The AI also uses its general knowledge, and the answer says which parts came from the document. The AI has no internet and may not know. If the model does not answer, you see the reason and a Retry button. The service allows 200 questions a day for this phone, and the line under Select model says how many are used."};
         if (k.equals("reader")) return new String[] {"Document Reader",
@@ -84,13 +117,16 @@ final class HelpTexts {
             + "# Open a document\n1. On the home screen, press Document Reader.\n2. Press the button to choose a document from your phone, or open one from your library.\n3. Wait a moment. The book opens on its first page, or on the page where you stopped last time.\n"
             + "# Read\n1. Use Next and Previous to turn pages. If you turned on Volume keys turn pages in Settings, the volume buttons turn pages too.\n2. Press Read to listen. Press it again to pause.\n3. Press the page button to jump to any page number.\n"
             + "# More actions\nThe More options button has search, bookmarks, document information, sleep timer, reading speed and remove from library.\n"
+            + "# Moving inside a page\nMore options, then Navigate inside the page. It has Where am I, next and previous sentence, next and previous paragraph, next and previous heading, and Spell this word. Each one says the sentence it lands on, so you always hear where you are.\n"
+            + "# Study mode\nMore options, then Save to study: highlight this paragraph, save it as a note, or make a question with an answer from it. Everything you save appears in Study Mode on the home screen, with the book and page it came from.\n"
+            + "# Reading history\nReading History on the home screen lists the books you have read, newest first, and puts you back on the page you were on.\n"
             + "# Library\nThe library keeps the books you opened. Open it to sort, rename or remove a book. Removing a book from the library does not delete your original file.\n"
             + "# Locked PDFs\nIf a PDF is locked, the app asks for its password. Type it and press Open. Aadhaar and other government PDFs work this way. The password is not saved.\n"
             + "# If your book does not open\nSome files are damaged. Try another copy of the file.\n"
             + "# Leaving\nPress Back to return. QuickSense remembers your page, and if Android closes the app while you read, the book opens again at the same page next time."};
         if (k.equals("image")) return new String[] {"AI Image Describer",
             "# What it does\nLooks at a picture and describes it in a long, spoken description made by an AI service, then reads it out. It also reads the text in the picture and any QR code.\n"
-            + "# Uses the internet\nThe picture is sent over the internet to an AI service. Nothing else on this screen is sent anywhere. Do not use it for private pictures. It is limited to " + AiVision.DAILY_CAP + " pictures a day.\n"
+            + "# Uses the internet\nThe picture is sent over the internet to a free AI service. If that one is busy, the same picture is sent to another free AI service instead, so it can pass through more than one of them. Nothing else on this screen is sent anywhere. Do not use it for private pictures. It is limited to " + AiVision.DAILY_CAP + " pictures a day.\n"
             + "# Steps\n1. Press Choose a photo to send for AI description, or Take a photo to send for AI description. The button says where the photo goes. Allow the camera if asked. The first time you ever use this screen, it says once, in words and aloud, that the photo goes over the internet.\n2. The picture is sent, and the description is read out as soon as it comes. Press Read aloud to hear it again, or to stop it.\n3. Copy description copies it and Share description sends it.\n4. Translate description gives it in the language chosen in Settings, under Translation.\n"
             + "# Read text in picture and Read QR code\nThese two buttons are under the description, and both say on this phone, because they work on your phone and send nothing. Press one and its answer is added below and read out. So there is a way to get something from a picture without sending it anywhere.\n"
             + "# Tips\nHold the phone steady and in good light. A QR code in the picture is read out, and nothing is opened for you.\n"
@@ -186,7 +222,9 @@ final class HelpTexts {
             + "# Opening a sound file from another app\nThe list offers My Player and Audio Editor. Tick Remember my preferences and it stops asking for that kind of file; change that in Settings, under General, with Change preference."};
         if (k.equals("reminders")) return new String[] {"Reminders",
             "# What it does\nSounds an alert and speaks a reminder at the time you choose.\n"
-            + "# Steps\n1. Allow notifications if asked.\n2. Type what to be reminded about.\n3. Press Choose date, then Choose time.\n4. Press Choose sound if you want a different one.\n5. Press Repeat to choose does not repeat, every day or every week.\n6. Press Add reminder.\n7. To remove a reminder, press it in the list and confirm."};
+            + "# Steps\n1. Allow notifications if asked.\n2. Type what to be reminded about.\n3. Press Choose date, then Choose time.\n4. Press Choose sound if you want a different one.\n5. Press Repeat to choose does not repeat, every day or every week.\n6. Press OK to save it, or Cancel to leave without saving.\n"
+            + "# Changing a reminder\nPress a saved reminder in the list. It opens in the form with its title, date, time and repeat filled in, and the heading says Editing. Change what you want, then press OK. Press Cancel to leave it as it was.\n"
+            + "# Deleting a reminder\nEach saved reminder has its own Delete button next to it. Press it and confirm."};
         if (k.equals("clock")) return new String[] {"Clock",
             "# What it does\nAlarm, Timer, Stopwatch and World clock. The four tabs are at the bottom. Everything works on your phone with no internet.\n"
             + "# Alarm\n1. On the Alarm tab press Add new alarm.\n2. Press Choose time and set the hour and minutes in the same time window used by Reminders.\n"
@@ -230,7 +268,7 @@ final class HelpTexts {
             + "# Steps\n1. Press a feature name to open it.\n2. Press Back to return to the home screen."};
         if (k.equals("qr")) return new String[] {"QR Code Scanner and Generator",
             "# What it does\nScans QR codes with the camera or from a picture, and makes QR codes. Everything happens on your phone. Nothing is uploaded or stored.\n"
-            + "# Scanner tab\n1. Open the Scanner tab at the bottom.\n2. Allow the camera if asked, then point at the code. The status line tells you when a code is found.\n3. Or press Choose image to scan a picture.\n4. The result is shown first. Nothing is opened automatically. You can copy or share it.\n5. For a Wi-Fi code, the name and settings are shown. The password is never saved. Press Open Wi-Fi settings to connect yourself.\n"
+            + "# Scanner tab\n1. The Scanner tab opens on its own and the camera starts by itself. Allow the camera the first time if asked. If the camera cannot start, press Try again.\n2. Point the phone at the code. The status line says when a code is found.\n3. Or press Choose image to scan a picture.\n4. The result is read out first. If the code is a web link, a UPI payment code, a phone number or another address, one short question follows: Open, or Not now. Nothing leaves the app until you choose Open, because a code can point anywhere. Open then shows the phone's own list of apps that can take it, so a payment code offers the payment apps and a link offers the browsers, and you pick. Nothing is paid by opening a payment code: the payment app still asks you to confirm. After you come back to QuickSense it starts scanning again by itself.\n5. For a Wi-Fi code, the name and settings are shown. The password is never saved. Press Open Wi-Fi settings to connect yourself.\n"
             + "# Generator tab\n1. Open the Generator tab at the bottom.\n2. Choose Text, Link or Wi-Fi.\n3. Fill in the boxes and press Create code.\n4. Press Copy, Share or Save image."};
         if (k.equals("settings")) return new String[] {"Settings",
             "# What it does\nChanges how QuickSense looks and behaves.\n"

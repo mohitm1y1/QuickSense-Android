@@ -14,6 +14,15 @@ public class QsApp extends Application {
     public void onCreate() {
         super.onCreate();
         Telemetry.init(this);
+        // One line per failure, by kind only: the diagnostic report can then say what has been going
+        // wrong without carrying a document, a note or a path into it.
+        final Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler(new Thread.UncaughtExceptionHandler() {
+            @Override public void uncaughtException(Thread t, Throwable e) {
+                try { ErrorLog.record(QsApp.this, e == null ? "Unknown" : e.getClass().getSimpleName()); } catch (Throwable ignored) { }
+                if (previous != null) previous.uncaughtException(t, e);
+            }
+        });
         if (Build.VERSION.SDK_INT < 35) return;
         registerActivityLifecycleCallbacks(new ActivityLifecycleCallbacks() {
             @Override public void onActivityCreated(Activity a, Bundle b) {}

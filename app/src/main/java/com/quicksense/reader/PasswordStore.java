@@ -85,6 +85,66 @@ final class PasswordStore {
         return out;
     }
 
+    /**
+     * The records as plain JSON, for a backup that is itself encrypted with a password. Null when the
+     * vault could not be opened, so a backup never carries an empty list in place of details it could
+     * not read.
+     */
+    static synchronized String exportJson(Context c) {
+        List<Entry> l = load(c);
+        if (lastLoadFailed) return null;
+        try {
+            JSONArray a = new JSONArray();
+            for (Entry e : l) {
+                a.put(new JSONObject().put("id", e.id).put("label", e.label).put("user", e.user).put("pass", e.pass));
+            }
+            return a.toString();
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /**
+     * Puts records from a backup into this phone's vault, locked again with this phone's own key.
+     * Replace makes the backup's records the whole vault; merge adds the ones this phone does not
+     * already hold. Returns how many records the vault holds afterwards, or -1 when nothing was written.
+     */
+    static synchronized int importJson(Context c, String json, boolean merge) {
+        List<Entry> from = new ArrayList<Entry>();
+        try {
+            JSONArray a = new JSONArray(json);
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.getJSONObject(i);
+                Entry e = new Entry();
+                e.id = o.optString("id", "");
+                if (e.id.isEmpty()) e.id = NotepadStore.newId();
+                e.label = o.optString("label", "");
+                e.user = o.optString("user", "");
+                e.pass = o.optString("pass", "");
+                if (e.label.isEmpty()) continue;
+                from.add(e);
+            }
+        } catch (Throwable t) {
+            return -1;
+        }
+        List<Entry> out;
+        if (merge) {
+            out = load(c);
+            // A vault that cannot be read is left alone: writing now would replace it with nothing.
+            if (lastLoadFailed) return -1;
+            for (Entry e : from) {
+                boolean have = false;
+                for (Entry x : out) {
+                    if (x.label.equalsIgnoreCase(e.label) && x.user.equals(e.user)) { have = true; break; }
+                }
+                if (!have) out.add(0, e);
+            }
+        } else {
+            out = from;
+        }
+        return save(c, out) ? out.size() : -1;
+    }
+
     static synchronized boolean save(Context c, List<Entry> list) {
         try {
             JSONArray a = new JSONArray();

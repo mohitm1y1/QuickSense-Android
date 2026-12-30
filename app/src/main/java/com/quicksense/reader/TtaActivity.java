@@ -48,7 +48,10 @@ public class TtaActivity extends Activity {
     private Button importBtn, clearBtn, voiceBtn, generate, cancel, playBtn, stopBtn, saveBtn, shareBtn, againBtn, moreBtn;
 
     private TtaProvider provider;
-    private boolean providerReady, running, cancelled;
+    private boolean providerReady, running;
+    /** Which job is the live one: a cancelled or replaced job may never touch the screen again. */
+    private final JobToken job = new JobToken();
+    private int jobId;
     private int partTries;
     private boolean waitingRetry;
     private String notReadyMsg;
@@ -463,7 +466,7 @@ public class TtaActivity extends Activity {
         if (!jobDir.exists()) jobDir.mkdirs();
         index = 0;
         running = true;
-        cancelled = false;
+        jobId = job.start();
         partTries = 0;
         waitingRetry = false;
         outFile = null;
@@ -521,7 +524,7 @@ public class TtaActivity extends Activity {
     }
 
     private void nextChunk() {
-        if (!running || cancelled) return;
+        if (!running || job.over(jobId)) return;
         // Parts already made are kept, so a job that was interrupted carries on from there.
         while (index < chunks.size()) {
             File f = chunkFile(index);
@@ -536,7 +539,7 @@ public class TtaActivity extends Activity {
         provider.synthesize(this, TtaStore.voice(this, provider.id()), TtaStore.rate(this), TtaStore.pitch(this),
                 chunks.get(index), chunkFile(index), new TtaProvider.Done() {
             @Override public void onDone(File file, String error) {
-                if (!running || cancelled) return;
+                if (!running || job.over(jobId)) return;
                 if (error != null) {
                     // A half-written part is deleted, never left to be mistaken for a finished one.
                     File bad = chunkFile(index);
@@ -562,39 +565,58 @@ public class TtaActivity extends Activity {
         });
     }
 
+    private static void cleanup(List<File> wavs, File joined) {
+        if (wavs != null) for (File w : wavs) { try { w.delete(); } catch (Throwable ignored) { } }
+        if (joined != null) { try { joined.delete(); } catch (Throwable ignored) { } }
+    }
+
     private void merge() {
         progress("All parts made. Joining them ...");
         final String fmt = TtaStore.format(this);
         final File out = new File(shareDir(), baseName() + "." + fmt);
         final List<String> parts = chunks;
+        final File dir = jobDir;
+        final int myJob = jobId;
         new Thread(new Runnable() {
             @Override public void run() {
                 String problem = null;
+                List<File> wavs = new ArrayList<File>();
+                File joined = null;
                 try {
-                    List<File> wavs = new ArrayList<File>();
                     int rate = 0, ch = 0;
                     for (int i = 0; i < parts.size(); i++) {
+                        // Cancel is checked at every step: joining and encoding take a while, and a
+                        // cancelled job must not keep working, publish a file or say it is done.
+                        if (job.over(myJob)) { cleanup(wavs, null); return; }
                         File src = chunkFile(i);
                         if (!src.exists()) throw new Exception("part " + (i + 1) + " is missing");
                         AudioIn a = AudioIn.open(TtaActivity.this, Uri.fromFile(src), src.getName());
-                        File w = new File(jobDir, "w" + i + ".wav");
+                        File w = new File(dir, "w" + i + ".wav");
                         a.decodeToWav(w, null);
                         if (rate == 0) { rate = a.rate; ch = a.channels; }
                         wavs.add(w);
                         progress("Joining part " + (i + 1) + " of " + parts.size() + " ...");
                     }
-                    File joined = new File(jobDir, "joined.wav");
+                    if (job.over(myJob)) { cleanup(wavs, null); return; }
+                    joined = new File(dir, "joined.wav");
                     WavUtil.writeWav(wavs, rate, ch, joined);
                     progress("Writing the " + fmt.toUpperCase(java.util.Locale.US) + " file ...");
+                    if (job.over(myJob)) { cleanup(wavs, joined); return; }
                     WavOps.encode(joined, rate, ch, fmt, out, null);
-                    for (File w : wavs) w.delete();
-                    joined.delete();
+                    cleanup(wavs, joined);
+                    if (job.over(myJob)) {
+                        // Cancelled while the last step was running: the half-made file is removed.
+                        out.delete();
+                        return;
+                    }
                 } catch (Throwable e) {
+                    cleanup(wavs, joined);
                     problem = "The parts could not be joined: " + e.getClass().getSimpleName() + ". The finished parts are kept, so Generate can try again.";
                 }
                 final String p = problem;
                 runOnUiThread(new Runnable() {
                     @Override public void run() {
+                        if (job.over(myJob)) return;
                         running = false;
                         generate.setEnabled(true);
                         cancel.setVisibility(View.GONE);
@@ -613,7 +635,7 @@ public class TtaActivity extends Activity {
 
     private void cancelJob() {
         if (!running) return;
-        cancelled = true;
+        job.cancel();
         running = false;
         if (provider != null) provider.stop();
         generate.setEnabled(true);
@@ -946,8 +968,10 @@ public class TtaActivity extends Activity {
     }
 
     private void progress(final String msg) {
+        if (job.isCancelled()) return;
         runOnUiThread(new Runnable() {
             @Override public void run() {
+                if (job.isCancelled()) return;   // the Cancelled sentence stays on screen
                 progressText.setText(msg);
                 status.setText(msg);
             }

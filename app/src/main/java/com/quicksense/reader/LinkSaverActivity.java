@@ -201,10 +201,14 @@ public class LinkSaverActivity extends Activity {
     }
 
     private void confirmDelete(final String[] l) {
-        new AlertDialog.Builder(this).setTitle("Delete " + l[0] + "?").setMessage("The saved link will be removed.")
+        new AlertDialog.Builder(this).setTitle("Delete " + l[0] + "?").setMessage("The saved link will move to the recycle bin, where you can put it back.")
                 .setPositiveButton("Delete", new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface dlg, int w) {
+                        try {
+                            String payload = new org.json.JSONObject().put("t", l[0]).put("u", l[1]).toString();
+                            RecycleStore.put(LinkSaverActivity.this, RecycleStore.LINK, l[0], l[1], payload, null);
+                        } catch (Throwable ignored) { }
                         links.remove(l);
                         persist();
                         render();

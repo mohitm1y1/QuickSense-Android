@@ -17,6 +17,7 @@ Most of it works on the phone with no account and no internet. A few features us
 
 **Reading and documents**
 - Document Reader: PDF, Word (.docx), text and EPUB, page by page, with a library, resume where you left off, Read aloud, and two-finger swipe to turn pages.
+- Moving inside a page: next and previous sentence, next and previous paragraph, next and previous heading (where the document has headings), spell this word, and Where am I, which says the page, the percentage through the book and the paragraph number. Reading History lists the books you have read, newest first, and puts you back on the page you stopped on.
 - Scanned PDF pages are read with on-phone OCR, Hindi and English together.
 - Old Hindi fonts (Kruti Dev, Chanakya) are converted to Unicode text.
 - Document Analyzer: counts, outline, keywords, key sentences, dates, links and amounts, plus a find box.
@@ -30,6 +31,7 @@ Most of it works on the phone with no account and no internet. A few features us
 
 **Writing and study**
 - Notepad with categories, notes, share and export.
+- Study Mode: highlight a paragraph, save it as a note, or make a question with its answer while you read. Highlights show where they sit on the page. Revision lists gather any of them and can be read out, and everything can be exported as text. Every item remembers its book and page, so pressing it opens the book there.
 - Password Saver, Link Saver, Checklists, Timetable, Study Hub.
 
 **Sound**
@@ -39,7 +41,10 @@ Most of it works on the phone with no account and no internet. A few features us
 - Calculator, Date Calculator, Unit Converter, Bill Helper, Braille, Status.
 - Alarm clock, Reminders, Stopwatch and timer.
 - Text Translator between 21 languages.
-- Backup and restore of settings, library, notes, links, passwords and reminders, to a file or to your own Google Drive.
+- Recycle Bin: a deleted note, book, saved link, checklist or recording goes to the bin instead of disappearing, and can be put back. You choose how long it is kept, from one day to ninety, or for ever.
+- Storage: how much room the library, cached files, Text to Audio parts, recordings, the bin and the recovery copy are using, and how much space is free. The two clears that destroy something real say so before they run.
+- Diagnostic Report: a short report about the app and the phone that you can copy and send when something goes wrong. It never includes documents, notes, addresses, saved passwords or keys.
+- Backup and restore of settings, library, notes, study notes, links, passwords and reminders, to a file or to your own Google Drive. Saved passwords travel only inside the encrypted backup, and are locked again with the new phone's own key when it is restored.
 
 ## Supported Android and phones
 
@@ -97,6 +102,9 @@ Keep your keystore private. It is in `.gitignore`. Updates only install over an 
 - Built for 64-bit ARM phones only.
 - The release APK leaves out some Chinese, Japanese and Korean character maps to stay small, so PDFs using those fonts may not read correctly.
 - Online features depend on the services behind them and on the internet; when one fails, the reason is shown in words.
+- Study mode saves the whole paragraph you are on. There is no text selection yet, so half a sentence cannot be saved on its own.
+- Heading jumps work in documents that carry headings (Word, EPUB, HTML). A PDF or a plain text file has none, and the app says so instead of guessing.
+- The Hindi interface is a first stage: about 170 of the app's own words change with the language choice, covering screen titles, buttons and the newest screens. The rest of the interface is still English, and documents are read in their own language.
 - Some parts have had limited testing on real phones, particularly the newest ones. Please open an issue if something does not work with your screen reader.
 
 ## Contributing
@@ -105,8 +113,11 @@ Bug reports are the most useful thing you can send. Say what you did, what you e
 
 ## Release history
 
-- **2.5.1** (versionCode 36): the release this review was done against.
-- **2.5.2**, **2.5.3**: reading and playback fixes, Text to Audio, backup and restore, the AI describer rework, the profile and optional Google account, and stability fixes from this review.
+- **2.5.5** (versionCode 57): reliability fixes to backup, restore and the password saver, a faster page turn, reading navigation, study mode, the recycle bin, storage, the first stage of a Hindi interface, and the diagnostic report. See `CHANGELOG.md`.
+- **2.5.4** (versionCode 56): one-swipe page turning, page scrolling, and an update notice.
+- **2.5.3** (versionCode 55): reading and playback fixes, Text to Audio improvements.
+- **2.5.2**: backup and restore, the AI describer rework, the profile and optional Google account, and stability fixes.
+- **2.5.1** (versionCode 36): an earlier release.
 
 ## Contact
 

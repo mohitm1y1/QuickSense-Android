@@ -235,12 +235,24 @@ public class RecorderActivity extends Activity {
     }
 
     private void confirmDelete(final Draft d) {
-        new AlertDialog.Builder(this).setTitle("Delete").setMessage("This permanently removes " + d.name + " from QuickSense. A copy you saved in Music or a folder stays there. It cannot be undone.")
+        new AlertDialog.Builder(this).setTitle("Delete")
+                .setMessage(d.name + " will move to the recycle bin, where you can put it back. A copy you saved in Music or a folder stays there.")
                 .setPositiveButton("OK", new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface x, int w) {
                         stopPlay();
-                        d.deleteAll();
-                        status.setText("Deleted.");
+                        // The recording's folder is moved into the bin, not deleted, so a wrong press can be undone.
+                        String payload;
+                        try {
+                            payload = new org.json.JSONObject().put("id", d.id).put("name", d.name).toString();
+                        } catch (Throwable t) {
+                            payload = "";
+                        }
+                        String id = RecycleStore.put(RecorderActivity.this, RecycleStore.RECORDING, d.name, "", payload, d.dir);
+                        if (id == null) {
+                            status.setText("The recording could not be moved to the recycle bin.");
+                            return;
+                        }
+                        status.setText("Moved to the recycle bin.");
                         refreshList();
                     }
                 }).setNegativeButton("Cancel", null).show();

@@ -83,6 +83,13 @@ public class ReaderActivity extends Activity {
     private boolean inLibrary;
     private final java.util.Set<Integer> ocrPages = new java.util.HashSet<Integer>();
     private final List<int[]> matches = new ArrayList<int[]>(); // {page, offset}
+    /** Where the reading cursor is: which line of the page, and how far into that line. */
+    private final List<String> lineTexts = new ArrayList<String>();
+    private final List<Integer> headingLines = new ArrayList<Integer>();
+    private int focusLine = 0;
+    private int lineChar = 0;
+    /** Highlighted paragraph texts on this page, so they can be marked where they are shown. */
+    private final java.util.Set<String> pageHighlights = new java.util.HashSet<String>();
     private int matchIndex = -1;
     private String searchTerm = "";
 
@@ -531,9 +538,16 @@ public class ReaderActivity extends Activity {
         currentBitmap = bmp;
         pageNote = note;
         readerText = doc.isPdf() ? TextTools.reflow(pc.plain) : pc.plain;
+        focusLine = 0;
+        lineChar = 0;
+        loadHighlights(page);
         applyView();
         if (old != null && old != bmp) old.recycle();
-        if (!docKey.isEmpty()) getSharedPreferences(POS, MODE_PRIVATE).edit().putInt(docKey, page).apply();
+        if (!docKey.isEmpty()) {
+            getSharedPreferences(POS, MODE_PRIVATE).edit().putInt(docKey, page).apply();
+            // The history is what he uses to pick a book up again, so it is written as he reads.
+            ReadingHistory.record(this, docKey, bookName, page, curPath);
+        }
         if (resumeNote != null) {
             announce(resumeNote);
             resumeNote = null;
@@ -570,6 +584,9 @@ public class ReaderActivity extends Activity {
         String shownText = readerText.isEmpty() ? "(no text on this page)" : readerText;
         pageLines.removeAllViews();
         pageLines.setVisibility(View.GONE);
+        // The cursor's view of the page is rebuilt with the page itself.
+        lineTexts.clear();
+        headingLines.clear();
         if (!readerMode) {
             // Document view: every paragraph and every line is its own item for the screen reader.
             List<String> htmlItems = currentContent.items;
@@ -596,9 +613,10 @@ public class ReaderActivity extends Activity {
             }
             for (int i = 0; i < n; i++) {
                 TextView tv;
+                boolean heading = false;
                 if (htmlItems != null) {
                     String h = htmlItems.get(i);
-                    boolean heading = h.matches("(?s)<h[1-6]\\b.*");
+                    heading = h.matches("(?s)<h[1-6]\\b.*");
                     tv = newLine(heading);
                     CharSequence cs = Html.fromHtml(h, Html.FROM_HTML_MODE_LEGACY);
                     int end = cs.length();
@@ -608,12 +626,21 @@ public class ReaderActivity extends Activity {
                     tv = newLine(false);
                     tv.setText(plainItems.get(i));
                 }
+                String lineText = tv.getText().toString();
+                if (heading) headingLines.add(pageLines.getChildCount());
+                lineTexts.add(lineText);
+                if (pageHighlights.contains(lineText.trim())) {
+                    // A paragraph he highlighted is marked where it sits, and says so when read.
+                    tv.setBackgroundColor(0xFFFFF59D);
+                    tv.setContentDescription(lineText + " Highlighted.");
+                }
                 pageLines.addView(tv);
             }
             pageLines.setVisibility(View.VISIBLE);
         } else {
-            // Reader view: one continuous flowing text.
+            // Reader view: one continuous flowing text, which is one line for the cursor.
             pageImage.setVisibility(View.GONE);
+            lineTexts.add(readerText);
             pageText.setVisibility(View.VISIBLE);
             pageText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24 * AppSettings.textScale(this));
             pageText.setLineSpacing(0f, 1.25f);
@@ -1019,6 +1046,218 @@ public class ReaderActivity extends Activity {
 
     // ------------------------------------------------------------ more options
 
+    // ------------------------------------------------------------ reading navigation
+
+    /** The paragraphs he highlighted in this book, on this page, so they show where they sit. */
+    private void loadHighlights(int page) {
+        pageHighlights.clear();
+        try {
+            StudyStore.Data d = StudyStore.read(this);
+            for (StudyStore.Item it : d.items) {
+                if (!StudyStore.TYPE_HIGHLIGHT.equals(it.type)) continue;
+                if (it.page != page) continue;
+                if (!docKey.equals(it.bookKey) && !bookName.equals(it.book)) continue;
+                if (it.text != null && !it.text.trim().isEmpty()) pageHighlights.add(it.text.trim());
+            }
+        } catch (Throwable ignored) { }
+    }
+
+    private String currentLine() {
+        if (lineTexts.isEmpty()) return "";
+        int i = Math.max(0, Math.min(focusLine, lineTexts.size() - 1));
+        return lineTexts.get(i) == null ? "" : lineTexts.get(i);
+    }
+
+    /** The sentence the cursor is on, which is what is said after a move. */
+    private String sentenceHere() {
+        String line = currentLine();
+        if (line.isEmpty()) return "";
+        String s = TextCursor.sentenceAt(line, lineChar);
+        return s.isEmpty() ? line.trim() : s;
+    }
+
+    private void moveTo(int line, int at) {
+        if (lineTexts.isEmpty()) { announce("There is no text on this page."); return; }
+        focusLine = Math.max(0, Math.min(line, lineTexts.size() - 1));
+        lineChar = Math.max(0, Math.min(at, currentLine().length()));
+        focusCurrentLine();
+        announce(sentenceHere());
+    }
+
+    /** Puts the screen reader cursor on the line the reading cursor is on. */
+    private void focusCurrentLine() {
+        if (readerMode || pageLines.getChildCount() == 0) return;
+        final View v = pageLines.getChildAt(Math.min(focusLine, pageLines.getChildCount() - 1));
+        pageScroll.post(new Runnable() {
+            @Override public void run() {
+                if (isDestroyed()) return;
+                v.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null);
+            }
+        });
+    }
+
+    private void nextSentence() {
+        int at = TextCursor.nextSentence(currentLine(), lineChar);
+        if (at >= 0) { moveTo(focusLine, at); return; }
+        if (focusLine + 1 < lineTexts.size()) { moveTo(focusLine + 1, 0); return; }
+        announce("That is the end of the page. " + pageWords());
+    }
+
+    private void prevSentence() {
+        int at = TextCursor.prevSentence(currentLine(), lineChar);
+        if (at >= 0) { moveTo(focusLine, at); return; }
+        if (focusLine > 0) { moveTo(focusLine - 1, 0); return; }
+        announce("That is the start of the page. " + pageWords());
+    }
+
+    private void nextParagraph() {
+        if (focusLine + 1 < lineTexts.size()) { moveTo(focusLine + 1, 0); return; }
+        announce("That is the last paragraph on this page. " + pageWords());
+    }
+
+    private void prevParagraph() {
+        if (focusLine > 0) { moveTo(focusLine - 1, 0); return; }
+        announce("That is the first paragraph on this page.");
+    }
+
+    private void stepHeading(int dir) {
+        if (headingLines.isEmpty()) { announce("This page has no headings."); return; }
+        int found = -1;
+        if (dir > 0) {
+            for (int i = 0; i < headingLines.size(); i++) if (headingLines.get(i) > focusLine) { found = headingLines.get(i); break; }
+        } else {
+            for (int i = headingLines.size() - 1; i >= 0; i--) if (headingLines.get(i) < focusLine) { found = headingLines.get(i); break; }
+        }
+        if (found < 0) {
+            announce(dir > 0 ? "There is no heading further on this page." : "There is no heading before this on this page.");
+            return;
+        }
+        moveTo(found, 0);
+    }
+
+    private void spellWord() {
+        String word = TextCursor.wordAt(currentLine(), lineChar);
+        if (word.isEmpty()) { announce("There is no word here. Move to a word first."); return; }
+        speech.spell(word);
+        announce("Spelling " + word + ".");
+    }
+
+    private String pageWords() {
+        return "Page " + (currentPage + 1) + " of " + pageCount + ", " + TextCursor.percent(currentPage, pageCount) + " percent.";
+    }
+
+    private void whereAmI() {
+        int lines = Math.max(1, lineTexts.size());
+        announce(pageWords() + " Paragraph " + (Math.min(focusLine, lines - 1) + 1) + " of " + lines + ". " + sentenceHere());
+    }
+
+    private void showNavigate() {
+        final List<String> items = new ArrayList<String>();
+        final List<Runnable> acts = new ArrayList<Runnable>();
+        add(items, acts, "Where am I", new Runnable() { public void run() { whereAmI(); } });
+        add(items, acts, "Next sentence", new Runnable() { public void run() { nextSentence(); } });
+        add(items, acts, "Previous sentence", new Runnable() { public void run() { prevSentence(); } });
+        add(items, acts, "Next paragraph", new Runnable() { public void run() { nextParagraph(); } });
+        add(items, acts, "Previous paragraph", new Runnable() { public void run() { prevParagraph(); } });
+        add(items, acts, "Next heading", new Runnable() { public void run() { stepHeading(1); } });
+        add(items, acts, "Previous heading", new Runnable() { public void run() { stepHeading(-1); } });
+        add(items, acts, "Spell this word", new Runnable() { public void run() { spellWord(); } });
+        new AlertDialog.Builder(this).setTitle("Navigate inside the page")
+                .setItems(items.toArray(new String[0]), new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int which) { acts.get(which).run(); }
+                })
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    // ---- study mode
+
+    private void showStudyMenu() {
+        final List<String> items = new ArrayList<String>();
+        final List<Runnable> acts = new ArrayList<Runnable>();
+        add(items, acts, "Highlight this paragraph", new Runnable() { public void run() { saveStudy(StudyStore.TYPE_HIGHLIGHT); } });
+        add(items, acts, "Save this paragraph as a note", new Runnable() { public void run() { saveStudy(StudyStore.TYPE_NOTE); } });
+        add(items, acts, "Make a question from this paragraph", new Runnable() { public void run() { askQuestion(); } });
+        add(items, acts, "Open study mode", new Runnable() { public void run() { startActivity(new android.content.Intent(ReaderActivity.this, StudyActivity.class)); } });
+        new AlertDialog.Builder(this).setTitle("Save to study")
+                .setItems(items.toArray(new String[0]), new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int which) { acts.get(which).run(); }
+                })
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    private void saveStudy(String type) {
+        final String text = currentLine().trim();
+        if (text.isEmpty()) { announce("There is no paragraph here to save."); return; }
+        StudyStore.Data d = StudyStore.read(this);
+        for (StudyStore.Item x : d.items) {
+            if (type.equals(x.type) && x.page == currentPage && bookName.equals(x.book)
+                    && text.equals(x.text == null ? "" : x.text.trim())) {
+                announce("This paragraph is already saved.");
+                return;
+            }
+        }
+        StudyStore.Item it = new StudyStore.Item();
+        it.id = StudyStore.newId();
+        it.type = type;
+        it.book = bookName;
+        it.bookKey = docKey;
+        it.path = curPath;
+        it.page = currentPage;
+        it.offset = focusLine;
+        it.text = text;
+        it.at = System.currentTimeMillis();
+        d.items.add(0, it);
+        boolean ok = StudyStore.save(this, d);
+        if (ok) {
+            loadHighlights(currentPage);
+            if (!readerMode) applyView();
+        }
+        announce(ok ? (StudyStore.TYPE_HIGHLIGHT.equals(type) ? "Highlighted. It is in study mode." : "Saved as a note in study mode.")
+                : "It could not be saved.");
+    }
+
+    private void askQuestion() {
+        final String text = currentLine().trim();
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        final EditText q = new EditText(this);
+        q.setHint("Question");
+        q.setContentDescription("Question");
+        q.setTextSize(20);
+        final EditText a = new EditText(this);
+        a.setHint("Answer");
+        a.setContentDescription("Answer");
+        a.setTextSize(20);
+        a.setMinLines(3);
+        box.addView(q);
+        box.addView(a);
+        new AlertDialog.Builder(this).setTitle("Make a question").setView(box)
+                .setPositiveButton("Save", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface dlg, int w) {
+                        String question = q.getText().toString().trim();
+                        String answer = a.getText().toString().trim();
+                        if (question.isEmpty()) { announce("Type the question first."); return; }
+                        StudyStore.Data d = StudyStore.read(ReaderActivity.this);
+                        StudyStore.Item it = new StudyStore.Item();
+                        it.id = StudyStore.newId();
+                        it.type = StudyStore.TYPE_QA;
+                        it.book = bookName;
+                        it.bookKey = docKey;
+                        it.path = curPath;
+                        it.page = currentPage;
+                        it.offset = focusLine;
+                        it.text = text;
+                        it.question = question;
+                        it.answer = answer;
+                        it.at = System.currentTimeMillis();
+                        d.items.add(0, it);
+                        boolean ok = StudyStore.save(ReaderActivity.this, d);
+                        announce(ok ? "Question saved in study mode." : "It could not be saved.");
+                    }
+                })
+                .setNegativeButton("Cancel", null).show();
+    }
+
     private void showMoreOptions() {
         final boolean marked = bookmarks().contains(currentPage);
         final List<String> items = new ArrayList<String>();
@@ -1037,6 +1276,9 @@ public class ReaderActivity extends Activity {
         add(items, acts, "Document information", new Runnable() { public void run() { showInfo(); } });
         add(items, acts, marked ? "Remove bookmark from this page" : "Bookmark this page", new Runnable() { public void run() { toggleBookmark(); } });
         add(items, acts, "Go to a bookmark", new Runnable() { public void run() { showBookmarks(); } });
+        add(items, acts, "Where am I", new Runnable() { public void run() { whereAmI(); } });
+        add(items, acts, "Navigate inside the page", new Runnable() { public void run() { showNavigate(); } });
+        add(items, acts, "Save to study", new Runnable() { public void run() { showStudyMenu(); } });
         new AlertDialog.Builder(this)
                 .setTitle("More options")
                 .setItems(items.toArray(new String[0]), new DialogInterface.OnClickListener() {

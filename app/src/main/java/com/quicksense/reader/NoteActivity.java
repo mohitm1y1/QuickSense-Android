@@ -281,14 +281,23 @@ public class NoteActivity extends Activity {
     }
 
     private void confirmDelete() {
-        new AlertDialog.Builder(this).setTitle("Delete this note?").setMessage("This note will be deleted. This cannot be undone.")
+        new AlertDialog.Builder(this).setTitle("Delete this note?").setMessage("This note will move to the recycle bin, where you can put it back.")
                 .setPositiveButton("Delete", new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface dlg, int w) {
                         List<NotepadStore.Category> cats = NotepadStore.load(NoteActivity.this);
                         NotepadStore.Category c = NotepadStore.find(cats, catId);
                         NotepadStore.Note x = NotepadStore.findNote(c, noteId);
-                        if (x != null) c.notes.remove(x);
+                        if (x != null) {
+                            try {
+                                String payload = new org.json.JSONObject()
+                                        .put("catId", c.id).put("catName", c.name)
+                                        .put("note", new org.json.JSONObject().put("id", x.id).put("title", x.title)
+                                                .put("body", x.body).put("time", x.time)).toString();
+                                RecycleStore.put(NoteActivity.this, RecycleStore.NOTE, x.title, c.name, payload, null);
+                            } catch (Throwable ignored) { }
+                            c.notes.remove(x);
+                        }
                         if (!NotepadStore.save(NoteActivity.this, cats)) {
                             String msg = "The note could not be deleted. Please try again.";
                             status.setText(msg);

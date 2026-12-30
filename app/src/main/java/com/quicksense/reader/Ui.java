@@ -7,6 +7,9 @@ final class Ui {
     static android.widget.Button bigButton(android.content.Context c, String label, String desc, int color) {
         android.widget.Button b = new android.widget.Button(c);
         float d = c.getResources().getDisplayMetrics().density;
+        // The words go through the app's language, so a chosen language turns the screen over.
+        label = Strings.t(c, label);
+        desc = Strings.t(c, desc);
         b.setText(label);
         b.setContentDescription(desc);
         b.setTextSize(22);
@@ -27,7 +30,7 @@ final class Ui {
 
     static android.widget.TextView text(android.content.Context c, String t, int sp, boolean focusable) {
         android.widget.TextView v = new android.widget.TextView(c);
-        v.setText(t);
+        v.setText(Strings.t(c, t));
         v.setTextSize(sp);
         v.setFocusable(focusable);
         return v;

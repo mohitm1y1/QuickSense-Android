@@ -195,15 +195,28 @@ public class NotepadActivity extends Activity {
     }
 
     private void confirmDelete(final NotepadStore.Category c) {
-        String msg = c.notes.isEmpty() ? "This category will be deleted. This cannot be undone."
-                : "This category and its " + c.notes.size() + (c.notes.size() == 1 ? " note" : " notes") + " will be deleted. This cannot be undone.";
+        String msg = c.notes.isEmpty() ? "This category will be deleted."
+                : "This category and its " + c.notes.size() + (c.notes.size() == 1 ? " note" : " notes")
+                        + " will be deleted. The notes go to the recycle bin, where you can put them back.";
         new AlertDialog.Builder(this).setTitle("Delete " + c.name + "?").setMessage(msg)
                 .setPositiveButton("Delete", new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface dlg, int w) {
                         List<NotepadStore.Category> cats = NotepadStore.load(NotepadActivity.this);
                         NotepadStore.Category x = NotepadStore.find(cats, c.id);
-                        if (x != null) cats.remove(x);
+                        if (x != null) {
+                            // Every note in the category goes to the bin first, so the notes survive it.
+                            for (NotepadStore.Note n : x.notes) {
+                                try {
+                                    String payload = new org.json.JSONObject()
+                                            .put("catId", x.id).put("catName", x.name)
+                                            .put("note", new org.json.JSONObject().put("id", n.id).put("title", n.title)
+                                                    .put("body", n.body).put("time", n.time)).toString();
+                                    RecycleStore.put(NotepadActivity.this, RecycleStore.NOTE, n.title, x.name, payload, null);
+                                } catch (Throwable ignored) { }
+                            }
+                            cats.remove(x);
+                        }
                         status.setText(NotepadStore.save(NotepadActivity.this, cats) ? "Deleted " + c.name + "." : saveFailed());
                         render();
                     }

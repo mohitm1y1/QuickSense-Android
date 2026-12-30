@@ -184,6 +184,38 @@ public final class Library {
         b.file(c).delete();
     }
 
+    /**
+     * Takes a book out of the list without deleting its file, and hands the file back, so the recycle
+     * bin can keep it. Nothing is lost until the bin lets it go.
+     */
+    public static synchronized File detach(Context c, Book b) throws Exception {
+        List<Book> all = list(c);
+        List<Book> keep = new ArrayList<Book>();
+        for (Book x : all) if (!x.id.equals(b.id)) keep.add(x);
+        save(c, keep);
+        return b.file(c);
+    }
+
+    /** Puts a book file back from the recycle bin and lists it again, under its own id. */
+    public static synchronized boolean putBack(Context c, String id, String title, String ext, String key,
+                                               long added, long opened, File from) throws Exception {
+        if (id == null || id.isEmpty() || ext == null || ext.isEmpty() || from == null || !from.exists()) return false;
+        File dest = new File(dir(c), id + "." + ext);
+        copyFile(from, dest);
+        List<Book> books = list(c);
+        for (Book b : books) if (b.id.equals(id)) return true;
+        Book b = new Book();
+        b.id = id;
+        b.title = title == null || title.isEmpty() ? "Book" : title;
+        b.ext = ext;
+        b.key = key == null ? "" : key;
+        b.added = added;
+        b.opened = opened;
+        books.add(0, b);
+        save(c, books);
+        return true;
+    }
+
     /** Stable key for a book: SHA-1 of the file content, so the same book matches wherever it was opened from. */
     public static String sha1(File f) throws Exception {
         MessageDigest md = MessageDigest.getInstance("SHA-1");

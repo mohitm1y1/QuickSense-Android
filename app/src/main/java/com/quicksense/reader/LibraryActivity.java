@@ -275,13 +275,20 @@ public class LibraryActivity extends Activity {
     private void confirmRemove(final Library.Book bk) {
         new AlertDialog.Builder(this)
                 .setTitle("Remove from library?")
-                .setMessage(bk.title + " will be removed from your library. Your original file is not touched.")
+                .setMessage(bk.title + " will move to the recycle bin, where you can put it back. Your original file is not touched.")
                 .setPositiveButton("Remove", new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface dlg, int w) {
-                        try { Library.remove(LibraryActivity.this, bk); } catch (Exception ignored) {}
+                        try {
+                            // The bin keeps the book file, so nothing is lost by a wrong press.
+                            java.io.File f = Library.detach(LibraryActivity.this, bk);
+                            String payload = new org.json.JSONObject().put("id", bk.id).put("title", bk.title)
+                                    .put("ext", bk.ext).put("key", bk.key).put("added", bk.added)
+                                    .put("opened", bk.opened).toString();
+                            RecycleStore.put(LibraryActivity.this, RecycleStore.BOOK, bk.title, bk.ext, payload, f);
+                        } catch (Exception ignored) { }
                         refresh();
-                        status.setText(bk.title + " removed.");
+                        status.setText(bk.title + " moved to the recycle bin.");
                     }
                 })
                 .setNegativeButton("Cancel", null)

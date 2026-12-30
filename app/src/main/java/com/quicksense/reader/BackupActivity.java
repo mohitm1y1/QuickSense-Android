@@ -59,21 +59,27 @@ public class BackupActivity extends Activity {
 
         Button localBackup = Ui.bigButton(this, "Local backup", "Local backup", 0xFF2E7D32);
         Button localRestore = Ui.bigButton(this, "Local restore", "Local restore", 0xFFEF6C00);
+        Button previous = Ui.bigButton(this, "Restore previous state", "Restore previous state", 0xFF6A1B9A);
         Button cloudBackup = Ui.bigButton(this, "Cloud backup", "Cloud backup", 0xFF546E7A);
         Button cloudRestore = Ui.bigButton(this, "Cloud restore", "Cloud restore", 0xFF546E7A);
         Button exportAll = Ui.bigButton(this, "Export all", "Export all", 0xFF1E88E5);
         body.addView(localBackup);
         body.addView(localRestore);
+        body.addView(previous);
         body.addView(cloudBackup);
         body.addView(cloudRestore);
         body.addView(exportAll);
-        body.addView(Ui.text(this, "Cloud backup and cloud restore are still in the testing phase. Use Local backup and Local restore instead.", 16, true));
+        body.addView(Ui.text(this, "Cloud backup and cloud restore are still in the testing phase. Use Local backup and Local restore instead. "
+                + "Restore previous state puts back what this phone held before the last restore.", 16, true));
 
         localBackup.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { askLocalBackup(); }
         });
         localRestore.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { askLocalRestore(); }
+        });
+        previous.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { askPreviousState(); }
         });
         exportAll.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { askExportAll(); }
@@ -335,7 +341,8 @@ public class BackupActivity extends Activity {
                     @Override public void run() {
                         if (p != null) { say(p); return; }
                         done("The backup has been completed. The requested data have been successfully saved to the appropriate folder.",
-                                sum.words() + (sum.encrypted ? ". The file is locked with your password." : "."));
+                                sum.words() + (sum.encrypted ? ". The file is locked with your password." : ".")
+                                        + (sum.warn == null ? "" : " " + sum.warn));
                     }
                 });
             }
@@ -491,17 +498,30 @@ public class BackupActivity extends Activity {
         final Uri u = pendingUri;
         new Thread(new Runnable() {
             @Override public void run() {
-                Backup.Summary s = null;
-                String problem = null;
-                // A copy of what is on the phone right now, kept before anything is written.
+                // A copy of what is on the phone right now, made and checked before anything is written.
+                // A restore without its undo is not started at all.
                 File recovery = new File(getFilesDir(), "before-restore.qsb");
+                boolean kept = false;
                 try {
                     FileOutputStream ro = new FileOutputStream(recovery);
-                    Backup.write(BackupActivity.this, ro, Backup.everything(), null);
+                    Backup.write(BackupActivity.this, ro, Backup.everything(), null, true);
                     ro.close();
+                    kept = Backup.looksComplete(recovery);
                 } catch (Throwable e) {
-                    recovery = null;
+                    kept = false;
                 }
+                if (!kept) {
+                    if (recovery.exists()) recovery.delete();
+                    if (unlocked != null) unlocked.delete();
+                    runOnUiThread(new Runnable() {
+                        @Override public void run() {
+                            say("A recovery copy could not be created, so nothing has been changed. Free some space on the phone and try again.");
+                        }
+                    });
+                    return;
+                }
+                Backup.Summary s = null;
+                String problem = null;
                 try {
                     InputStream in = unlocked != null ? new FileInputStream(unlocked)
                             : getContentResolver().openInputStream(u);
@@ -514,18 +534,91 @@ public class BackupActivity extends Activity {
                 if (unlocked != null) unlocked.delete();
                 final Backup.Summary sum = s;
                 final String p = problem;
-                final File rec = recovery;
                 runOnUiThread(new Runnable() {
                     @Override public void run() {
                         pendingUnlocked = null;
                         pendingPassword = null;
-                        if (p != null) { say(p); return; }
-                        // The reminders came back with the backup: set the ones still to come, and say what happened.
+                        if (p != null) {
+                            say(p + " A copy of what this phone held before the restore was kept, so Restore previous state puts it back.");
+                            return;
+                        }
+                        // Restored reminders and alarms have to be set with the alarm service again, or a
+                        // restored alarm sits in the list and never rings.
                         ReminderStore.RestoreReport rr = ReminderStore.afterRestore(BackupActivity.this);
-                        String kept = rec == null ? ""
-                                : " A copy of what this phone held before the restore was kept inside the app as before-restore.qsb.";
-                        say((merge ? "Merged. " : "Restored. ") + sum.words() + " are now on this phone. "
-                                + rr.words() + kept + " Open the library to see the books.");
+                        ClockStore.rescheduleAll(BackupActivity.this);
+                        say(restoreWords(merge, sum, rr));
+                    }
+                });
+            }
+        }).start();
+    }
+
+    /** What the restore did, in one sentence that matches it, plus anything that did not go through. */
+    private String restoreWords(boolean merge, Backup.Summary s, ReminderStore.RestoreReport rr) {
+        StringBuilder sb = new StringBuilder();
+        if (s.parts.isEmpty()) {
+            sb.append("Nothing was restored from that file.");
+        } else if (merge) {
+            sb.append("Merged. ").append(s.words()).append(" are now on this phone, and everything that was already here was kept.");
+        } else {
+            sb.append("Restored. ").append(s.words()).append(" are now on this phone.");
+            if (pending != null && s.parts.size() < pending.parts.size()) sb.append(" Nothing else was changed.");
+        }
+        if (s.prefsFailed > 0) sb.append(" Some settings could not be restored.");
+        if (s.warn != null) sb.append(" ").append(s.warn);
+        sb.append(" ").append(rr.words());
+        sb.append(" Open the library to see the books.");
+        return sb.toString();
+    }
+
+    /**
+     * Puts back what this phone held before the last restore. The copy is this phone's own, so it is
+     * read directly, and no new copy is made over the top of it.
+     */
+    private void askPreviousState() {
+        final File rec = new File(getFilesDir(), "before-restore.qsb");
+        if (!Backup.looksComplete(rec)) {
+            say("There is no previous state saved on this phone. One is kept each time a restore replaces what is here.");
+            return;
+        }
+        new AlertDialog.Builder(this).setTitle("Restore previous state")
+                .setMessage("This puts back what this phone held before the last restore. Merge adds it to what is here and keeps what is here. Replace puts it back as it was. Cancel changes nothing.")
+                .setPositiveButton("Merge", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int w) { doRestorePrevious(true, rec); }
+                })
+                .setNeutralButton("Replace", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int w) { doRestorePrevious(false, rec); }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void doRestorePrevious(final boolean merge, final File rec) {
+        say(merge ? "Merging the previous state ..." : "Restoring the previous state ...");
+        new Thread(new Runnable() {
+            @Override public void run() {
+                Backup.Summary s = null;
+                String problem = null;
+                try {
+                    InputStream in = new FileInputStream(rec);
+                    s = Backup.apply(BackupActivity.this, in, merge, null, true);
+                    in.close();
+                } catch (Throwable e) {
+                    problem = "The previous state could not be put back. " + (e.getMessage() == null ? "" : e.getMessage());
+                }
+                final Backup.Summary sum = s;
+                final String p = problem;
+                runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        if (p != null) {
+                            say(p + " The copy is still on this phone.");
+                            return;
+                        }
+                        ReminderStore.RestoreReport rr = ReminderStore.afterRestore(BackupActivity.this);
+                        ClockStore.rescheduleAll(BackupActivity.this);
+                        // The copy has been used: it describes a state this phone is now in again.
+                        rec.delete();
+                        say("Previous state put back. " + sum.words() + " are on this phone again. " + rr.words());
                     }
                 });
             }

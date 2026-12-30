@@ -197,12 +197,13 @@ public class SwipeFrameLayout extends FrameLayout {
 
     private long lastChange;
 
-    /** Page change from any gesture or accessibility action. Ignores repeats within 900 ms, so a screen
-     *  reader cannot run through pages by itself. */
+    /** Page change from any gesture or accessibility action. Ignores repeats within 150 ms, which is
+     *  long enough that a screen reader cannot run through pages by itself, and short enough that two
+     *  quick swipes turn two pages instead of swallowing the second one. */
     private boolean page(boolean next) {
         if (listener == null) return false;
         long now = android.os.SystemClock.uptimeMillis();
-        if (now - lastChange < 900) return true;
+        if (now - lastChange < 150) return true;
         lastChange = now;
         listener.onPage(next);
         return true;

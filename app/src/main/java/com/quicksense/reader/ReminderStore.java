@@ -80,6 +80,21 @@ final class ReminderStore {
         cancel(c, id);
     }
 
+    /** Changes a saved reminder in place, and moves its alarm to the new time. */
+    static synchronized void update(Context c, int id, String title, long time, int repeat) {
+        List<Item> items = list(c);
+        for (Item it : items) {
+            if (it.id != id) continue;
+            it.title = title;
+            it.time = time;
+            it.repeat = repeat;
+            save(c, items);
+            cancel(c, id);
+            schedule(c, it);
+            return;
+        }
+    }
+
     static synchronized Item find(Context c, int id) {
         for (Item it : list(c)) if (it.id == id) return it;
         return null;

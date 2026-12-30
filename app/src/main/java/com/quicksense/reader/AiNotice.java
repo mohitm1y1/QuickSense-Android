@@ -19,8 +19,9 @@ final class AiNotice {
     private static final String KEY = "dont_show";
 
     private static final String TEXT =
-            "This feature uses an AI service over the internet. The picture or the text you give it is sent to that service, "
-            + "and comes back as a description, an answer or speech. Do not send private photos or private documents.\n\n"
+            "This feature uses a free AI service over the internet. The picture or the text you give it is sent to that service, "
+            + "and comes back as a description, an answer or speech. If that service is busy, the same thing is sent to another free AI service instead, so it can pass through more than one of them. "
+            + "Do not send private photos or private documents.\n\n"
             + "Reading text in a picture, reading a QR code, and the phone's own voice all work on your phone and send nothing.";
 
     private AiNotice() {}

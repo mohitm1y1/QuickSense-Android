@@ -73,6 +73,9 @@ public class QrActivity extends Activity implements LifecycleOwner {
     private boolean cameraOn, scanning = true, torch;
     private String lastRaw = "";
     private long lastTry;
+    /** Set when a link was sent to the browser, so coming back starts scanning again on its own. */
+    private boolean scanOnReturn;
+    private Button retryBtn;
     // generator
     private TextView genStatus;
     private int genType; // 0 text, 1 link, 2 wifi
@@ -150,7 +153,7 @@ public class QrActivity extends Activity implements LifecycleOwner {
         body.addView(h);
         body.addView(Ui.text(this, "Point the camera at a QR code, or choose a picture that has one. "
                 + "The result is shown first. Nothing is opened, paid or saved by itself. Everything is read on your phone and nothing is uploaded.", 17, true));
-        scanStatus = Ui.text(this, "Ready.", 18, true);
+        scanStatus = Ui.text(this, "Starting the camera.", 18, true);
         scanStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         body.addView(scanStatus);
         permBox = new LinearLayout(this);
@@ -172,6 +175,9 @@ public class QrActivity extends Activity implements LifecycleOwner {
         torchBtn = Ui.bigButton(this, "Torch", "Torch, off", 0xFFF9A825);
         camBox.addView(pauseBtn);
         camBox.addView(torchBtn);
+        retryBtn = Ui.bigButton(this, "Try again", "Try again", 0xFF2E7D32);
+        retryBtn.setVisibility(View.GONE);
+        camBox.addView(retryBtn);
         body.addView(camBox);
         Button pick = Ui.bigButton(this, "Choose image", "Choose image", 0xFF00897B);
         body.addView(pick);
@@ -208,6 +214,13 @@ public class QrActivity extends Activity implements LifecycleOwner {
                 scanStatus.setText(scanning ? "Scanning. Point the camera at a code." : "Scanning paused.");
             }
         });
+        retryBtn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                retryBtn.setVisibility(View.GONE);
+                cameraOn = false;
+                startCamera();
+            }
+        });
         torchBtn.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 if (camera == null || !camera.getCameraInfo().hasFlashUnit()) { scanStatus.setText("This phone has no torch for the camera."); return; }
@@ -238,8 +251,8 @@ public class QrActivity extends Activity implements LifecycleOwner {
         });
         openLinkBtn.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(lastRaw.trim()))); }
-                catch (Exception e) { scanStatus.setText("No app could open that link."); }
+                if (openKind.isEmpty()) return;
+                handOver(openKind, openUri);
             }
         });
         wifiBtn.setOnClickListener(new View.OnClickListener() {
@@ -296,10 +309,12 @@ public class QrActivity extends Activity implements LifecycleOwner {
                     });
                     p.unbindAll();
                     camera = p.bindToLifecycle(QrActivity.this, CameraSelector.DEFAULT_BACK_CAMERA, pv, ia);
-                    scanStatus.setText("Camera is on. Point it at a code.");
+                    retryBtn.setVisibility(View.GONE);
+                    scanStatus.setText("Camera on. Scanning. Point it at a code.");
                 } catch (Exception e) {
                     cameraOn = false;
-                    scanStatus.setText("The camera could not be started.");
+                    retryBtn.setVisibility(View.VISIBLE);
+                    scanStatus.setText("The camera could not be started. Press Try again, or choose a picture instead.");
                 }
             }
         }, ContextCompat.getMainExecutor(this));
@@ -354,31 +369,187 @@ public class QrActivity extends Activity implements LifecycleOwner {
         return "";
     }
 
+    /**
+     * What a scanned code is, and where it should go. The phone's own chooser picks the app, so a
+     * payment code offers payment apps and a web address offers browsers, instead of everything
+     * being forced into one browser.
+     */
+    private static final String[] SAFE_SCHEMES = {"http", "https", "upi", "tel", "sms", "smsto", "mailto", "geo"};
+    /** Empty while the result is a text, a Wi-Fi code or something no app can take. */
+    private String openKind = "", openUri = "";
+
     private void showResult(String raw) {
         lastRaw = raw;
         String low = raw.trim().toLowerCase();
-        boolean link = low.startsWith("http://") || low.startsWith("https://");
+        String scheme = schemeOf(raw.trim());
         boolean wifi = raw.startsWith("WIFI:");
+        boolean link = "http".equals(scheme) || "https".equals(scheme);
+        boolean upi = "upi".equals(scheme);
+        String phone = wifi || link || upi ? null : phoneFrom(raw);
+        boolean other = !wifi && !link && !upi && phone == null && safeScheme(scheme);
         String shown;
         if (wifi) {
             String ssid = wifiField(raw, "S"), type = wifiField(raw, "T"), pw = wifiField(raw, "P");
             shown = "Wi-Fi network. Name: " + (ssid.isEmpty() ? "none" : ssid) + ". Security: " + (type.isEmpty() || type.equalsIgnoreCase("nopass") ? "no password" : type)
                     + ". " + (pw.isEmpty() ? "" : "Password: " + pw + ". ") + "The password is only shown here and is not saved. Press Open Wi-Fi settings to connect yourself.";
         } else if (link) {
-            shown = "Web link: " + raw.trim() + ". It was not opened.";
-        } else if (low.startsWith("upi://")) {
-            String d = QrReaderDescribe(raw);
-            shown = d;
+            shown = "Web link: " + raw.trim() + ". Not opened yet.";
+        } else if (upi) {
+            shown = QrReaderDescribe(raw);
+        } else if (phone != null) {
+            shown = "Phone number: " + phone + ". Not dialled yet.";
+        } else if (other) {
+            shown = "This code asks to open: " + raw.trim() + ". Not opened yet.";
         } else {
             shown = "Text: " + raw;
         }
+
+        openKind = "";
+        openUri = "";
+        if (link) { openKind = "link"; openUri = raw.trim(); }
+        else if (upi) { openKind = "upi"; openUri = raw.trim(); }
+        else if (phone != null) { openKind = "phone"; openUri = phone; }
+        else if (other) { openKind = "other"; openUri = raw.trim(); }
+
+        if ("link".equals(openKind)) { openLinkBtn.setText("Open link"); openLinkBtn.setContentDescription("Open link"); }
+        else if ("upi".equals(openKind)) { openLinkBtn.setText("Pay with an app"); openLinkBtn.setContentDescription("Pay with an app"); }
+        else if ("phone".equals(openKind)) { openLinkBtn.setText("Dial"); openLinkBtn.setContentDescription("Dial"); }
+        else if ("other".equals(openKind)) { openLinkBtn.setText("Open with an app"); openLinkBtn.setContentDescription("Open with an app"); }
+
         resultText.setText(shown);
         resultActions.setVisibility(View.VISIBLE);
-        openLinkBtn.setVisibility(link ? View.VISIBLE : View.GONE);
+        openLinkBtn.setVisibility(openKind.isEmpty() ? View.GONE : View.VISIBLE);
         wifiBtn.setVisibility(wifi ? View.VISIBLE : View.GONE);
         scanStatus.setText("Code found. " + shown);
         resultText.requestFocus();
         resultText.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_FOCUSED);
+        if (!openKind.isEmpty()) askToOpen();
+    }
+
+    private static String schemeOf(String raw) {
+        int c = raw.indexOf(':');
+        if (c <= 0) return "";
+        String s = raw.substring(0, c).toLowerCase(java.util.Locale.US);
+        for (int i = 0; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            boolean ok = (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '+' || ch == '-' || ch == '.';
+            if (!ok) return "";
+        }
+        return s;
+    }
+
+    private static boolean safeScheme(String scheme) {
+        for (String one : SAFE_SCHEMES) if (one.equals(scheme)) return true;
+        return false;
+    }
+
+    /** A code that is only a phone number: digits with an optional plus, spaces, dashes or brackets. */
+    private static String phoneFrom(String raw) {
+        String t = raw.trim();
+        if (t.toLowerCase(java.util.Locale.US).startsWith("tel:")) t = t.substring(4).trim();
+        int digits = 0;
+        for (int i = 0; i < t.length(); i++) {
+            char c = t.charAt(i);
+            if (c >= '0' && c <= '9') digits++;
+            else if (c != '+' && c != '-' && c != ' ' && c != '(' && c != ')') return null;
+        }
+        return digits >= 6 ? t : null;
+    }
+
+    /** The site part of a link, for the question. A whole tracking address read aloud is no use. */
+    private static String siteName(String link) {
+        try {
+            String host = Uri.parse(link).getHost();
+            if (host == null || host.isEmpty()) return "this address";
+            return host.startsWith("www.") ? host.substring(4) : host;
+        } catch (Exception e) {
+            return "this address";
+        }
+    }
+
+    /**
+     * One short question before the code leaves the app, because a code can point anywhere. It comes
+     * after the result has been announced, so the result is heard first and not cut off.
+     */
+    private void askToOpen() {
+        final String kind = openKind, uri = openUri;
+        if (kind.isEmpty()) return;
+        String title, question;
+        if ("upi".equals(kind)) {
+            title = "Choose a payment app?";
+            question = "UPI payment code. " + upiSummary(uri) + " Choose a payment app? Nothing is paid until you confirm there.";
+        } else if ("phone".equals(kind)) {
+            title = "Dial this number?";
+            question = "Phone number: " + uri + ". Choose an app to dial it?";
+        } else if ("other".equals(kind)) {
+            title = "Open with an app?";
+            question = "This code asks to open " + uri + ". Choose an app?";
+        } else {
+            title = "Open link?";
+            question = "This code points to " + siteName(uri) + ". Choose an app to open it?";
+        }
+        final String t = title, q = question;
+        main.postDelayed(new Runnable() {
+            @Override public void run() {
+                if (isFinishing() || isDestroyed()) return;
+                // He may have pressed Scan again in the moment before this opened: the code is gone then.
+                if (!uri.equals(openUri) || !kind.equals(openKind)) return;
+                new android.app.AlertDialog.Builder(QrActivity.this)
+                        .setTitle(t)
+                        .setMessage(q)
+                        .setPositiveButton("Open", new android.content.DialogInterface.OnClickListener() {
+                            @Override public void onClick(android.content.DialogInterface d, int w) { handOver(kind, uri); }
+                        })
+                        .setNegativeButton("Not now", new android.content.DialogInterface.OnClickListener() {
+                            @Override public void onClick(android.content.DialogInterface d, int w) {
+                                scanStatus.setText("Not opened. It stays on the screen, and the button still works.");
+                            }
+                        })
+                        .show();
+            }
+        }, 700);
+    }
+
+    /** The payee and amount of a UPI code, in words, for the question. */
+    private String upiSummary(String uri) {
+        try {
+            Uri u = Uri.parse(uri);
+            String pn = u.getQueryParameter("pn"), pa = u.getQueryParameter("pa"), am = u.getQueryParameter("am");
+            StringBuilder sb = new StringBuilder();
+            sb.append(pn == null || pn.isEmpty() ? (pa == null || pa.isEmpty() ? "" : "Payee id " + pa + ".") : "Payee: " + pn + ".");
+            if (am != null && !am.isEmpty()) sb.append(" Amount: rupees ").append(am).append(".");
+            return sb.length() == 0 ? "" : sb.toString();
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    /**
+     * Hands the code to the phone's own chooser, so he picks the app: payment apps for a UPI code,
+     * browsers for a link, the dialler for a number. Nothing is opened by QuickSense itself.
+     */
+    private void handOver(String kind, String uri) {
+        Intent target;
+        String chooserTitle;
+        if ("phone".equals(kind)) {
+            target = new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + uri));
+            chooserTitle = "Call with";
+        } else {
+            target = new Intent(Intent.ACTION_VIEW, Uri.parse(uri));
+            chooserTitle = "upi".equals(kind) ? "Pay with" : "link".equals(kind) ? "Open link with" : "Open with";
+        }
+        if (getPackageManager().queryIntentActivities(target, 0).isEmpty()) {
+            scanStatus.setText("No app on this phone can open that.");
+            return;
+        }
+        try {
+            scanOnReturn = true;
+            startActivity(Intent.createChooser(target, chooserTitle));
+            scanStatus.setText("Choose the app to use.");
+        } catch (Exception e) {
+            scanOnReturn = false;
+            scanStatus.setText("No app on this phone can open that.");
+        }
     }
 
     private String QrReaderDescribe(String t) {
@@ -388,7 +559,7 @@ public class QrActivity extends Activity implements LifecycleOwner {
         if (pn != null && !pn.isEmpty()) sb.append("Payee name: ").append(pn).append(". ");
         if (pa != null && !pa.isEmpty()) sb.append("UPI ID: ").append(pa).append(". ");
         if (am != null && !am.isEmpty()) sb.append("Amount: ").append(am).append(". ");
-        sb.append("Nothing was opened or paid.");
+        sb.append("Nothing has been paid. Press Pay with an app to choose one.");
         return sb.toString();
     }
 
@@ -639,7 +810,22 @@ public class QrActivity extends Activity implements LifecycleOwner {
 
     @Override public Lifecycle getLifecycle() { return registry; }
     @Override protected void onStart() { super.onStart(); registry.handleLifecycleEvent(Lifecycle.Event.ON_START); }
-    @Override protected void onResume() { super.onResume(); registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME); }
+    @Override
+    protected void onResume() {
+        super.onResume();
+        registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME);
+        // Back from the browser after opening a link: clear the old result and look again, with no press.
+        if (scanOnReturn) {
+            scanOnReturn = false;
+            lastRaw = "";
+            resultText.setText("No code scanned yet.");
+            resultActions.setVisibility(View.GONE);
+            scanning = true;
+            pauseBtn.setText("Pause");
+            pauseBtn.setContentDescription("Pause scanning");
+            if (camBox.getVisibility() == View.VISIBLE) scanStatus.setText("Scanning. Point the camera at a code.");
+        }
+    }
     @Override protected void onPause() { registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE); super.onPause(); }
     @Override protected void onStop() { registry.handleLifecycleEvent(Lifecycle.Event.ON_STOP); super.onStop(); }
     @Override

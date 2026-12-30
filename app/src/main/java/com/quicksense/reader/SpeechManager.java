@@ -48,6 +48,9 @@ final class SpeechManager {
     private int session;
     private int readIx;
     private int resumeIx = -1, resumePage = -1;
+    /** The last piece of this page the engine accepted, and where it stopped if it refused the rest. */
+    private int lastQueued = -1;
+    private int stoppedAt = -1;
 
     SpeechManager(Host host) { this.host = host; }
 
@@ -104,6 +107,17 @@ final class SpeechManager {
     }
 
     /**
+     * Says one word letter by letter, then the word itself. Reading stops while it does, so a spelling
+     * can never turn the page or finish a reading that is no longer happening.
+     */
+    void spell(String word) {
+        if (tts == null || word == null || word.isEmpty()) return;
+        stop();
+        tts.speak(TextCursor.spelled(word) + ". " + word + ".", TextToSpeech.QUEUE_FLUSH, null, "spell");
+        host.onSpeakingChanged();
+    }
+
+    /**
      * Starts reading the page, or stops it when it is already reading. True when it is now reading or
      * has just stopped; false when it could not start, with the reason already said out loud.
      */
@@ -151,6 +165,8 @@ final class SpeechManager {
         // Every request is checked. A refusal means the engine is not going to speak, so it is said
         // now rather than leaving him waiting for a voice that never comes.
         boolean any = false;
+        lastQueued = -1;
+        stoppedAt = -1;
         for (int i = startIx; i < list.size(); i++) {
             String id = "s" + mine + "-p" + host.pageIndex() + (i == list.size() - 1 ? "-last" : "-" + i);
             int r = tts.speak(list.get(i), i == startIx ? TextToSpeech.QUEUE_FLUSH : TextToSpeech.QUEUE_ADD, null, id);
@@ -165,10 +181,13 @@ final class SpeechManager {
                             + ". Press Play to try again, or choose another voice.");
                     return false;
                 }
-                // Later pieces failing means the queue is full; what is already queued still plays.
+                // The engine took what it took. The rest of the page is not queued, so the piece that
+                // was accepted last is the end of this page, and the place it stopped is kept.
+                stoppedAt = i;
                 break;
             }
             any = true;
+            lastQueued = i;
         }
         if (!any) { speaking = false; return false; }
         speaking = true;
@@ -176,12 +195,29 @@ final class SpeechManager {
         return true;
     }
 
-    /** The engine finished the page. A callback from an older session is ignored. */
+    /** The engine finished what it was given. A callback from an older session is ignored. */
     private void done(String id) {
-        if (id == null || !id.endsWith("-last") || sessionOf(id) != session) return;
+        final int mine = session;
+        if (id == null || sessionOf(id) != mine) return;
+        if (!SpeechIds.isEnd(id, chunks.size(), lastQueued)) return;
+        final int stop = stoppedAt;
         main.post(new Runnable() {
             @Override public void run() {
+                // The session is checked again here: a new reading may have started between the check
+                // above and this runnable running, and this one must not touch it.
+                if (mine != session) return;
                 speaking = false;
+                if (stop >= 0) {
+                    // The engine refused part of the page. Say where it stopped and keep that place, so
+                    // Play carries on from there instead of turning the page with words unread.
+                    readIx = stop;
+                    resumeIx = stop;
+                    resumePage = host.pageIndex();
+                    host.onSpeakingChanged();
+                    host.announce("The phone's speech engine stopped partway through page " + (host.pageIndex() + 1)
+                            + ". Press Play to carry on from there.");
+                    return;
+                }
                 host.onSpeakingChanged();
                 host.onPageSpoken();
             }
@@ -190,14 +226,17 @@ final class SpeechManager {
 
     /** The engine could not speak this piece. Nothing advances; the place is kept. */
     private void failed(String id) {
-        if (sessionOf(id) != session) return;
+        final int mine = session;
+        if (id == null || sessionOf(id) != mine) return;
         final int at = chunkIndexOf(id);
+        final int page = host.pageIndex();
         main.post(new Runnable() {
             @Override public void run() {
+                if (mine != session) return;
                 speaking = false;
                 if (at >= 0) readIx = at;
                 resumeIx = Math.max(0, readIx);
-                resumePage = host.pageIndex();
+                resumePage = page;
                 host.onSpeakingChanged();
                 host.onSpeechFailed(at);
             }
@@ -205,19 +244,10 @@ final class SpeechManager {
     }
 
     /** The session an utterance belongs to, or -1 when the id is not one of ours. */
-    private static int sessionOf(String id) {
-        if (id == null || !id.startsWith("s")) return -1;
-        int dash = id.indexOf('-');
-        if (dash <= 1) return -1;
-        try { return Integer.parseInt(id.substring(1, dash)); } catch (Exception e) { return -1; }
-    }
+    private static int sessionOf(String id) { return SpeechIds.session(id); }
 
     /** The piece number inside an utterance id, or -1 when it cannot be read. */
-    private int chunkIndexOf(String id) {
-        if (id == null) return -1;
-        if (id.endsWith("-last")) return Math.max(0, chunks.size() - 1);
-        try { return Integer.parseInt(id.substring(id.lastIndexOf('-') + 1)); } catch (Exception e) { return -1; }
-    }
+    private int chunkIndexOf(String id) { return SpeechIds.chunk(id, chunks.size()); }
 
     private static boolean mostlyDevanagari(String t) {
         int letters = 0, dev = 0;
